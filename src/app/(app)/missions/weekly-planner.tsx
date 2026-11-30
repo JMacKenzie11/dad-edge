@@ -5,6 +5,7 @@ import { DOMAIN_PILLARS, PILLAR_BY_CODE, type PillarCode } from "@/lib/pillars";
 import { DOMAIN_SLOTS_PER_WEEK, GOAL_MISSIONS_PER_WEEK } from "@/lib/missions/rules";
 import { MissionSlot } from "./mission-slot";
 import type { WeekMission, ActiveGoal } from "./page";
+import { addMissionLabel } from "./add-label";
 
 /**
  * "plan" is the normal week: every domain shows its two slots and
@@ -113,7 +114,7 @@ export function WeeklyPlanner({
                     slotIndex={i}
                     goalId={null}
                     pillarCode={p.code as PillarCode}
-                    addLabel={`+ ADD A ${p.label.toUpperCase()} MISSION`}
+                    addLabel={addMissionLabel(p.label)}
                     carriedForward={slot ? carriedForwardIds.has(slot.id) : false}
                   />
                 ))}
@@ -195,7 +196,7 @@ export function WeeklyPlanner({
                   slotIndex={missions.length}
                   goalId={g.id}
                   pillarCode={g.focus_area}
-                  addLabel="+ ADD A GOAL MISSION"
+                  addLabel={addMissionLabel("Goal")}
                   carriedForward={false}
                 />
               ) : null}

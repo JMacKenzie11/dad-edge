@@ -88,6 +88,8 @@
   "source_files": [
     "src/app/(app)/missions/page.tsx",
     "src/app/(app)/missions/actions.ts",
+    "src/app/(app)/missions/add-label.test.ts",
+    "src/app/(app)/missions/add-label.ts",
     "src/app/(app)/missions/mission-slot.tsx",
     "src/app/(app)/missions/target-dates.ts",
     "src/app/(app)/missions/unsaved-missions.tsx",
