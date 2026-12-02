@@ -335,6 +335,10 @@ Jason wants paid sign-up to run itself: link a Stripe product to a community, an
 - **A failed welcome email never undoes a payment.** The membership stands and the failure is listed on `/admin/billing` for an admin to resend the invite. Found in the test-mode run: when the invite failed, the handler stopped, and Stripe's retry then found a finished membership and never sent it, so a man would have paid and never got his set-password link.
 - **Every Stripe notification is recorded once** (`stripe_events`, keyed by Stripe's event id), so a retried delivery can't send a second invite. The webhook re-reads the subscription from Stripe rather than trusting the order notifications arrive in.
 
+## Automatic emails paused (2026-12-02)
+
+Jason wants the app to send fewer emails; after seeing the list ("Just stop them all for now") every automatic email is paused with one switch in `src/lib/email.ts`. Account emails stay on, because without the invite or a password reset nobody can get in. The jobs keep running so the bell, the stored digests and the Coaching page are unchanged, and turning email back on is one line. Which emails come back, and how often, is still to decide.
+
 ## Stripe billing: linking existing members (2026-12-02)
 
 Cory Thorne and Parker Bowden cancelled in Stripe and kept full access: every member had been added by hand, so Stripe's notifications reached the app and were ignored. Jason asked for existing members to be connected to what they pay, starting with the Business Owner Brotherhood only.

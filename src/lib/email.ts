@@ -74,6 +74,25 @@ async function send(opts: {
   }
 }
 
+/**
+ * Automatic emails are paused (Jason, 2026-12-02: "Just stop them all for
+ * now"): the daily reminder, mission-day email, week-lock warning, the
+ * gone-quiet ladder, the leader's 14-days-silent alert, the weekly digest
+ * and the Monday Coaching email. The jobs still run and the in-app bell
+ * still gets its notices; only the email is skipped. Account emails
+ * (invite, password reset, "you're in") are not affected. Set to false
+ * to turn them back on.
+ */
+export const AUTOMATIC_EMAILS_PAUSED = true;
+
+function sendAutomatic(opts: Parameters<typeof send>[0]): Promise<SendResult> {
+  if (AUTOMATIC_EMAILS_PAUSED) {
+    console.info("[email:paused] to=%s subject=%s", opts.to, opts.subject);
+    return Promise.resolve({ ok: true });
+  }
+  return send(opts);
+}
+
 function shell(headline: string, body: string): string {
   return `
 <!doctype html><html><body style="background:#000;color:#fff;font-family:Inter,Arial,sans-serif;margin:0;padding:24px;">
@@ -175,7 +194,7 @@ export async function sendDailyReminderEmail(opts: {
 }) {
   const greeting = opts.firstName ?? "Brother";
   const url = `${APP_URL}/today`;
-  return send({
+  return sendAutomatic({
     to: opts.to,
     subject: "Log today.",
     text: `${greeting},\n\nWeek total: ${opts.weekTotal}/49. Engagement streak: ${opts.streak}.\n\nLog today: ${url}\n\nBRAVE MAN OS`,
@@ -194,7 +213,7 @@ export async function sendMissionDayNudgeEmail(opts: {
 }) {
   const greeting = opts.firstName ?? "Brother";
   const url = `${APP_URL}/missions`;
-  return send({
+  return sendAutomatic({
     to: opts.to,
     subject: "Mission day. Report back.",
     text: `${greeting},\n\nToday's mission: ${opts.missionDescription}\n\nReport back: ${url}\n\nBRAVE MAN OS`,
@@ -218,7 +237,7 @@ export async function sendDisengagementEmail(opts: {
     opts.tone === "direct"
       ? `${opts.daysSince} days. Your brothers noticed. Get back in.`
       : `Been ${opts.daysSince} days since your last check-in.`;
-  return send({
+  return sendAutomatic({
     to: opts.to,
     subject: opts.tone === "direct" ? "You've gone quiet." : "Log today.",
     text: `${greeting},\n\n${line}\n\n${url}\n\nBRAVE MAN OS`,
@@ -237,7 +256,7 @@ export async function sendLeaderDisengagementAlert(opts: {
   communityName: string;
 }) {
   const url = `${APP_URL}/leader/disengagement`;
-  return send({
+  return sendAutomatic({
     to: opts.to,
     subject: `${opts.memberName}: ${opts.daysSince} days silent`,
     text: `${opts.memberName} (${opts.communityName}) hasn't logged in ${opts.daysSince} days. Time to reach out.\n\n${url}`,
@@ -262,7 +281,7 @@ export async function sendWeekCloseEmail(opts: {
   const line = opts.daysUnlogged > 0
     ? `${opts.daysUnlogged} day${opts.daysUnlogged === 1 ? "" : "s"} unlogged.`
     : `Week's in the books at ${opts.weekTotal}/49.`;
-  return send({
+  return sendAutomatic({
     to: opts.to,
     subject: `Week locks ${opts.locksAt}.`,
     text: `${greeting},\n\n${line} Week locks ${opts.locksAt}.\n\n${url}\n\nBRAVE MAN OS`,
@@ -281,7 +300,7 @@ export async function sendDigestEmail(opts: {
   htmlBody: string;
   textBody: string;
 }) {
-  return send({
+  return sendAutomatic({
     to: opts.to,
     subject: `${opts.communityName}: week of ${opts.weekStart}`,
     text: opts.textBody,
@@ -332,5 +351,5 @@ ${c.callOut.length ? `<p style="margin:0 0 4px;color:#9aa7b4;font-size:11px;lett
         )
         .join(""),
   );
-  return send({ to: opts.to, subject: "This week's coaching", text, html });
+  return sendAutomatic({ to: opts.to, subject: "This week's coaching", text, html });
 }
