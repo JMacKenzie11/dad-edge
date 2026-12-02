@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { grantsAccess, snapshot, userStatusFrom, type SubscriptionLike } from "./state";
+import { keepsOwnStatus, pickMembership, subscriptionProducts, type SubscriptionWithProducts } from "./link";
 
 /**
  * What a Stripe notification does to memberships (DECISIONS.md "Stripe
@@ -12,15 +13,24 @@ import { grantsAccess, snapshot, userStatusFrom, type SubscriptionLike } from ".
  * stripe_events; a delivery that already succeeded is skipped.
  *
  * Only memberships with a membership_billing row are Stripe's. A user an
- * admin manages by hand keeps his user-level status while he's entitled.
+ * admin manages by hand keeps his user-level status while he's entitled
+ * and still in a community.
+ *
+ * A live subscription we don't know yet is linked to a member an admin
+ * added by hand when its customer's email is his and one of its products
+ * counts for his community (src/lib/billing/link.ts).
  */
 
-export type StripeSubscription = SubscriptionLike & {
-  customer: string | { id: string };
-  metadata: Record<string, string>;
-};
+export type StripeSubscription = SubscriptionLike &
+  SubscriptionWithProducts & {
+    customer: string | { id: string };
+    metadata: Record<string, string>;
+  };
 
 export type StripeLike = {
+  customers: {
+    retrieve(id: string): Promise<{ deleted?: boolean; email?: string | null }>;
+  };
   subscriptions: {
     retrieve(id: string): Promise<StripeSubscription>;
     cancel(id: string): Promise<StripeSubscription>;
@@ -162,10 +172,12 @@ async function applySubscription(sub: StripeSubscription, deps: WebhookDeps): Pr
     .maybeSingle();
 
   if (!row) {
-    // Not ours yet. Start a membership only when the subscription grants
-    // access and came from our sign-up page (it carries community_id).
-    if (!grantsAccess(sub.status) || !sub.metadata?.community_id) return "ignored";
-    return onboard(sub, deps);
+    // Not ours yet. From our sign-up page (it carries community_id):
+    // start the membership. Otherwise it may pay for a membership an
+    // admin added by hand. Either way only while it grants access.
+    if (!grantsAccess(sub.status)) return "ignored";
+    if (sub.metadata?.community_id) return onboard(sub, deps);
+    return (await linkExisting(sub, deps)) ? applySubscription(sub, deps) : "ignored";
   }
 
   const snap = snapshot(sub);
@@ -213,7 +225,12 @@ async function syncUserStatus(userId: string, deps: WebhookDeps): Promise<void> 
     .eq("id", userId)
     .maybeSingle();
   if (!user) return;
-  if (user.subscription_source === "manual" && user.subscription_status !== "canceled") return;
+  const { count } = await svc
+    .from("memberships")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("status", "active");
+  if (keepsOwnStatus(user, (count ?? 0) > 0)) return;
 
   const { data: rows } = await svc.from("membership_billing").select("status").eq("user_id", userId);
   const status = userStatusFrom((rows ?? []).map((r) => r.status as string));
@@ -224,6 +241,75 @@ async function syncUserStatus(userId: string, deps: WebhookDeps): Promise<void> 
     patch.canceled_at = null;
   }
   await svc.from("users").update(patch).eq("id", userId);
+}
+
+/**
+ * A live subscription with no billing row and no community_id: does it
+ * pay for a membership an admin added by hand? Match the customer's
+ * email to an account, then its products to one of his active
+ * memberships. On a match write the billing row, and from then on this
+ * subscription runs that membership like any sign-up. True when linked.
+ */
+async function linkExisting(sub: StripeSubscription, deps: WebhookDeps): Promise<boolean> {
+  const { svc } = deps;
+  const products = subscriptionProducts(sub);
+  if (!products.length) return false;
+  const counted = await countedProducts(svc, products);
+  if (!counted.length) return false;
+
+  const customerId = idOf(sub.customer);
+  if (!customerId) return false;
+  const customer = await deps.stripe.customers.retrieve(customerId);
+  const email = customer.deleted ? "" : (customer.email ?? "").trim().toLowerCase();
+  if (!email) return false;
+  const { data: user } = await svc
+    .from("users")
+    .select("id, stripe_customer_id")
+    .ilike("email", likeExact(email))
+    .maybeSingle();
+  if (!user) return false;
+
+  const { data: memberships } = await svc.from("memberships").select("id, community_id, status").eq("user_id", user.id);
+  const { data: billed } = await svc.from("membership_billing").select("membership_id").eq("user_id", user.id);
+  const pick = pickMembership(products, counted, memberships ?? [], new Set((billed ?? []).map((b) => b.membership_id as string)));
+  if (!pick) return false;
+
+  const { error } = await svc.from("membership_billing").insert({
+    membership_id: pick.id,
+    user_id: user.id,
+    community_id: pick.community_id,
+    stripe_customer_id: customerId,
+    ...snapshot(sub),
+    updated_at: new Date().toISOString(),
+  });
+  // Another delivery linked it first: carry on and sync.
+  if (error && error.code !== "23505") throw new Error(error.message);
+  if (!user.stripe_customer_id) {
+    // For Manage billing. Unique: a customer id already on another account stays there.
+    await svc.from("users").update({ stripe_customer_id: customerId }).eq("id", user.id);
+  }
+  await deps.audit({
+    action: "billing.linked",
+    target_id: user.id,
+    metadata: { subscription: sub.id, community_id: pick.community_id, products },
+  });
+  return true;
+}
+
+/** The communities that count any of these products: each one's sign-up
+ *  product plus the ones listed in community_billing_products. */
+async function countedProducts(svc: SupabaseClient, products: string[]) {
+  const [{ data: listed }, { data: signup }] = await Promise.all([
+    svc.from("community_billing_products").select("community_id, stripe_product_id").in("stripe_product_id", products),
+    svc.from("communities").select("id, stripe_product_id").in("stripe_product_id", products),
+  ]);
+  return [
+    ...((listed ?? []) as Array<{ community_id: string; stripe_product_id: string }>),
+    ...((signup ?? []) as Array<{ id: string; stripe_product_id: string }>).map((c) => ({
+      community_id: c.id,
+      stripe_product_id: c.stripe_product_id,
+    })),
+  ];
 }
 
 /**

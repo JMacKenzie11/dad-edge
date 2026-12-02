@@ -335,6 +335,17 @@ Jason wants paid sign-up to run itself: link a Stripe product to a community, an
 - **A failed welcome email never undoes a payment.** The membership stands and the failure is listed on `/admin/billing` for an admin to resend the invite. Found in the test-mode run: when the invite failed, the handler stopped, and Stripe's retry then found a finished membership and never sent it, so a man would have paid and never got his set-password link.
 - **Every Stripe notification is recorded once** (`stripe_events`, keyed by Stripe's event id), so a retried delivery can't send a second invite. The webhook re-reads the subscription from Stripe rather than trusting the order notifications arrive in.
 
+## Stripe billing: linking existing members (2026-12-02)
+
+Cory Thorne and Parker Bowden cancelled in Stripe and kept full access: every member had been added by hand, so Stripe's notifications reached the app and were ignored. Jason asked for existing members to be connected to what they pay, starting with the Business Owner Brotherhood only.
+
+- **Match on email, then product.** The customer's email finds the account, as at sign-up. Men in one community pay for different products (Brotherhood members pay for the Brotherhood, the Boardroom Mastermind, the Business Owner Mastermind or the Accelerator), so a community lists the products that count for it in `community_billing_products`, beside its sign-up product. Jason's list for the Brotherhood; "Alliance + Braveman" doesn't count there, so Al Whitney stays managed by hand.
+- **Only active memberships are linked.** An old subscription never switches a man back on; coming back is the sign-up page's job.
+- **No match, no change.** A man with no matching subscription (comped, paying another way, staff) stays managed by hand and Stripe never touches him. Jason: Paul Sweeney and Taylor Gustafson stay as they are; John Tomacmol is staff.
+- **When Stripe ends a comped man's last community, his account ends too.** Before this, a hand-managed user always kept his own status, which would have left him with full access and no community. A comped man still in another community keeps his status.
+- **Today's members are linked by a generated migration,** not by waiting for their next invoice: a cancellation that lands first would otherwise go unseen. The script only reads; the migration goes through `db:migrate` like any other production change.
+- **Cleared by hand the same day:** Cory Thorne, Dan Evans, Jeff Martin and Cory Yates canceled (their payments had stopped); Parker Bowden to be switched off Dec 13, ahead of his paid period's end on Dec 16.
+
 ## Challenges (2026-10-27)
 
 Jason wants challenges a community can opt into: a leader sets a domain, a mission, the days, how many days a week count, and start and end dates, and members who opt in get the missions made for them. His answers, and the calls that followed:
