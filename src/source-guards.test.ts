@@ -193,3 +193,13 @@ describe("installable app and push notifications", () => {
     expect(touching).toEqual(["src/app/(app)/me/profile/push-actions.ts", "src/lib/push/send.ts"]);
   });
 });
+
+describe("the build doesn't fetch anything at build time", () => {
+  it("no file loads fonts from Google (FM-20)", () => {
+    // next/font/google downloads from Google Fonts during the build; when
+    // Google served URLs without a file extension the production build
+    // failed. Fonts are files in the repo, loaded with next/font/local.
+    const offenders = srcFiles.filter((f) => /from\s+["']next\/font\/google["']/.test(f.text)).map((f) => f.rel);
+    expect(offenders).toEqual([]);
+  });
+});
