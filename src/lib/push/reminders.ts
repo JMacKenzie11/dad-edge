@@ -1,0 +1,152 @@
+import type { PushMessage } from "./send";
+import { localDate, localMonday, resolveEditWindow } from "@/lib/scoring/week";
+import { localHour } from "@/lib/jobs/timezones";
+
+/**
+ * What the morning reminder says. Pure: the job (src/lib/jobs/push-reminders.ts)
+ * works out the facts and this turns them into at most one notification, so a
+ * member never gets more than one reminder push a morning.
+ *
+ *   Sunday, nothing set for next week     → plan next week
+ *   missions whose last day was yesterday → mark the ones you did (grouped)
+ *   both on a Sunday                      → one notification covering both
+ *
+ * DECISIONS.md "Morning reminder pushes".
+ */
+
+export type ReminderKind = "plan_week" | "open_missions" | "plan_week_open_missions";
+
+export type ReminderInput = {
+  /** Today in his time zone, YYYY-MM-DD. */
+  today: string;
+  isSunday: boolean;
+  /** He has at least one mission of his own (not a challenge's) set for next week. */
+  nextWeekPlanned: boolean;
+  /** His missions whose last day was yesterday and that are still open. */
+  openYesterday: { description: string }[];
+  /** Monday of the week yesterday falls in. */
+  yesterdayMonday: string;
+  thisMonday: string;
+  nextMonday: string;
+};
+
+const MAX_MISSION_CHARS = 60;
+
+/** A mission's words on one line, cut at a word to fit a notification. */
+export function shortMission(description: string): string {
+  const flat = description.replace(/\s+/g, " ").trim();
+  if (flat.length <= MAX_MISSION_CHARS) return flat;
+  const cut = flat.slice(0, MAX_MISSION_CHARS);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > 20 ? cut.slice(0, lastSpace) : cut).replace(/[\s,.;:]+$/, "")}…`;
+}
+
+function weekUrl(monday: string, thisMonday: string): string {
+  return monday === thisMonday ? "/missions" : `/missions?week=${monday}`;
+}
+
+export function morningReminder(
+  input: ReminderInput,
+): { kind: ReminderKind; message: PushMessage } | null {
+  const plan = input.isSunday && !input.nextWeekPlanned;
+  const open = input.openYesterday;
+
+  if (plan && open.length > 0) {
+    const rest =
+      open.length === 1
+        ? "close out the one from yesterday that's still open"
+        : `close out the ${open.length} from yesterday that are still open`;
+    return {
+      kind: "plan_week_open_missions",
+      message: {
+        title: "Plan next week.",
+        body: `Set your missions for next week, and ${rest}.`,
+        url: "/missions",
+        tag: "reminder-plan-week",
+      },
+    };
+  }
+
+  if (plan) {
+    return {
+      kind: "plan_week",
+      message: {
+        title: "Plan next week.",
+        body: "Set your missions for next week before Monday gets here.",
+        url: `/missions?week=${input.nextMonday}`,
+        tag: "reminder-plan-week",
+      },
+    };
+  }
+
+  if (open.length === 1) {
+    return {
+      kind: "open_missions",
+      message: {
+        title: "Did you get it done?",
+        body: `"${shortMission(open[0].description)}" was due yesterday. If you did it, mark it complete.`,
+        url: weekUrl(input.yesterdayMonday, input.thisMonday),
+        tag: "reminder-open-missions",
+      },
+    };
+  }
+
+  if (open.length > 1) {
+    return {
+      kind: "open_missions",
+      message: {
+        title: "Did you get them done?",
+        body: `${open.length} missions from yesterday are still open. Mark the ones you did.`,
+        url: weekUrl(input.yesterdayMonday, input.thisMonday),
+        tag: "reminder-open-missions",
+      },
+    };
+  }
+
+  return null;
+}
+
+/** The local hour the morning reminder goes out. */
+export const REMINDER_HOUR = 8;
+
+/** YYYY-MM-DD plus n days, in plain calendar arithmetic (no time zone). */
+export function addDaysISO(iso: string, n: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+export type ReminderClock = {
+  hour: number;
+  today: string;
+  isSunday: boolean;
+  yesterday: string;
+  yesterdayMonday: string;
+  thisMonday: string;
+  nextMonday: string;
+  nextSunday: string;
+  /** Yesterday's week can still be changed, so its missions can still be completed. */
+  yesterdayEditable: boolean;
+};
+
+/**
+ * The dates the job needs for one member, from the moment and his
+ * community's time zone and edit grace (the same window /missions uses).
+ */
+export function reminderClock(now: Date, timezone: string, graceDays: number): ReminderClock {
+  const today = localDate(now, timezone);
+  const thisMonday = localMonday(now, timezone);
+  const yesterday = addDaysISO(today, -1);
+  const nextMonday = addDaysISO(thisMonday, 7);
+  return {
+    hour: localHour(now, timezone),
+    today,
+    isSunday: new Date(`${today}T00:00:00Z`).getUTCDay() === 0,
+    yesterday,
+    yesterdayMonday: today === thisMonday ? addDaysISO(thisMonday, -7) : thisMonday,
+    thisMonday,
+    nextMonday,
+    nextSunday: addDaysISO(nextMonday, 6),
+    yesterdayEditable: yesterday >= resolveEditWindow(now, timezone, graceDays).earliest,
+  };
+}
