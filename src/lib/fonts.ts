@@ -11,7 +11,7 @@ import localFont from "next/font/local";
  * without a file extension, which crashes Next's loader, and the production
  * build failed (docs/failure-modes.md FM-20). The files below are the same
  * latin variable fonts Google served (Inter v21, Archivo v25, SIL Open Font
- * License), so the site looks the same and the build no longer depends on
+ * License; the licence texts sit beside them in font-files/), so the site looks the same and the build no longer depends on
  * Google. Latin only, as before (`subsets: ["latin"]`).
  */
 export const fontHeading = localFont({

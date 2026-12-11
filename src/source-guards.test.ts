@@ -199,7 +199,7 @@ describe("the build doesn't fetch anything at build time", () => {
     // next/font/google downloads from Google Fonts during the build; when
     // Google served URLs without a file extension the production build
     // failed. Fonts are files in the repo, loaded with next/font/local.
-    const offenders = srcFiles.filter((f) => /from\s+["']next\/font\/google["']/.test(f.text)).map((f) => f.rel);
+    const offenders = srcFiles.filter((f) => /["'](@next|next)\/font\/google["']/.test(f.text)).map((f) => f.rel);
     expect(offenders).toEqual([]);
   });
 });
