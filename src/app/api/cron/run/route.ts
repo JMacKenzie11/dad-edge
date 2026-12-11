@@ -19,6 +19,9 @@ import { auditLog } from "@/lib/audit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Morning reminder pushes can take a while for a big time zone, and a run cut
+// short leaves members claimed but not sent (see runPushReminders).
+export const maxDuration = 300;
 
 /**
  * On-demand job runner for platform admins. Useful in dev and for manual
@@ -93,12 +96,13 @@ export async function POST(req: NextRequest) {
       result = await runPushReminders(now);
       break;
     // One of every reminder push, to the admin running it and nobody else.
+    // Logged as "sample", and never counts a failure against his devices.
     case "push-samples": {
       let sent = 0;
       const errors: string[] = [];
       for (const r of sampleReminders()) {
         try {
-          const tally = await sendPush(user.id, r.kind, r.message);
+          const tally = await sendPush(user.id, r.logKind, r.message, undefined, { keepDevices: true });
           sent += tally.sent;
           if (tally.sent === 0) errors.push(`${r.kind}: no device took it (${JSON.stringify(tally)})`);
         } catch (e) {

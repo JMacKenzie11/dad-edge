@@ -27,7 +27,9 @@ export type PushKind =
   | "plan_this_week"
   | "open_missions"
   | "plan_week_open_missions"
-  | "plan_this_week_open_missions";
+  | "plan_this_week_open_missions"
+  /** An admin's sample of any reminder, sent to his own devices. */
+  | "sample";
 
 export type PushMessage = {
   title: string;
@@ -120,6 +122,14 @@ export async function sendPush(
   kind: PushKind,
   message: PushMessage,
   transport: Transport = webPushTransport,
+  options?: {
+    /**
+     * Leave the device rows alone: no failure count, no deletion, no
+     * last_success_at. For a check (the admin's samples), which must never
+     * remove the very device it's checking because the server is misbehaving.
+     */
+    keepDevices?: boolean;
+  },
 ): Promise<Record<Outcome, number>> {
   if (transport === webPushTransport) vapid(); // missing keys: a clear error, not a silent no-op
   const svc = createSupabaseServiceClient();
@@ -134,8 +144,10 @@ export async function sendPush(
   for (const row of (data ?? []) as (Device & { failure_count: number })[]) {
     const { outcome, status } = await deliverOne(row, payload, transport);
     tally[outcome] += 1;
-    const action = rowAction(outcome, row.failure_count);
-    if (action === "touch") {
+    const action = options?.keepDevices ? null : rowAction(outcome, row.failure_count);
+    if (action === null) {
+      // keepDevices: report only.
+    } else if (action === "touch") {
       await svc
         .from("push_subscriptions")
         .update({ last_success_at: new Date().toISOString(), failure_count: 0 })

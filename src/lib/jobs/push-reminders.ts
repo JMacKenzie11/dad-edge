@@ -20,7 +20,8 @@ import type { JobResult } from "@/lib/jobs/utils";
  *   - Any day: his missions whose last day was yesterday and are still open,
  *     as one grouped notification, while that week can still be changed.
  *
- * Both on a Sunday go out as one notification; never more than one a morning.
+ * Planning and open missions together go out as one notification; never more
+ * than one a morning.
  * A row in push_reminders_sent, written before sending, marks the morning
  * done. A member who hasn't had it is picked up by any run from 8 AM to
  * 11:59 AM his time, so a run that timed out or a missed cron is caught up by

@@ -77,7 +77,7 @@ export function morningReminder(
           message: {
             title: "Plan next week.",
             body: `Set your missions for next week, and ${rest}.`,
-            url: "/missions",
+            url: weekUrl(input.yesterdayMonday, input.thisMonday),
             tag: "reminder-plan-week",
           },
         }
@@ -86,7 +86,7 @@ export function morningReminder(
           message: {
             title: "Plan this week.",
             body: `Set your missions for this week, and ${rest}.`,
-            url: "/missions",
+            url: weekUrl(input.yesterdayMonday, input.thisMonday),
             tag: "reminder-plan-week",
           },
         };
@@ -109,7 +109,7 @@ export function morningReminder(
       kind: "plan_this_week",
       message: {
         title: "Plan this week.",
-        body: "Your week started with no missions set. Take five minutes and set them.",
+        body: "This week has none of your own missions yet. Take five minutes and set them.",
         url: "/missions",
         tag: "reminder-plan-week",
       },
@@ -149,7 +149,7 @@ export function morningReminder(
  * made-up facts, so a sample always reads exactly like the real thing. Each
  * gets its own tag, so they stack instead of replacing each other.
  */
-export function sampleReminders(): { kind: ReminderKind; message: PushMessage }[] {
+export function sampleReminders(): { kind: ReminderKind; logKind: "sample"; message: PushMessage }[] {
   const sunday: ReminderInput = {
     today: "2026-12-13", isSunday: true, isMonday: false, nextWeekPlanned: false, thisWeekPlanned: true,
     openYesterday: [], yesterdayMonday: "2026-12-07", thisMonday: "2026-12-07", nextMonday: "2026-12-14",
@@ -172,6 +172,8 @@ export function sampleReminders(): { kind: ReminderKind; message: PushMessage }[
     const r = morningReminder(input)!;
     return {
       kind: r.kind,
+      // Logged as "sample" so push_log counts of real reminders stay true.
+      logKind: "sample" as const,
       message: { ...r.message, title: `Sample: ${r.message.title}`, tag: `reminder-sample-${i + 1}` },
     };
   });

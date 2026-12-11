@@ -87,6 +87,8 @@ describe("morningReminder", () => {
     const r = morningReminder({ ...monday, thisWeekPlanned: false });
     expect(r?.kind).toBe("plan_this_week");
     expect(r?.message.title).toBe("Plan this week.");
+    // Challenge missions don't count, so never claim he has none at all.
+    expect(r?.message.body).toContain("your own");
     expect(r?.message.url).toBe("/missions");
   });
 
@@ -103,6 +105,8 @@ describe("morningReminder", () => {
     expect(r?.kind).toBe("plan_this_week_open_missions");
     expect(r?.message.title).toBe("Plan this week.");
     expect(r?.message.body).toContain("the one from yesterday");
+    // Yesterday's open mission is in last week, so that's the week to open.
+    expect(r?.message.url).toBe("/missions?week=2026-12-07");
   });
 
   it("says nothing when there's nothing to say", () => {
@@ -133,6 +137,8 @@ describe("sampleReminders", () => {
     expect(samples.filter((s) => s.kind === "open_missions")).toHaveLength(2);
     expect(new Set(samples.map((s) => s.message.tag)).size).toBe(samples.length);
     for (const s of samples) expect(s.message.title.startsWith("Sample: ")).toBe(true);
+    // The real kind is shown in the title; push_log gets "sample", never a reminder kind.
+    for (const s of samples) expect(s.logKind).toBe("sample");
   });
 });
 
