@@ -24,7 +24,7 @@ npm run db:migrate -- --target dev --dry-run   # list what's pending, apply noth
 npm run db:migrate -- --target dev             # apply it to the dev database
 ```
 
-Production runs are approved by Jason every time; see `CLAUDE.md`, Migrations. Don't use `supabase db push`: these databases were migrated by hand before the ledger existed, so `db push` would try to rerun everything (`docs/failure-modes.md`, FM-5).
+Production runs are pre-approved once a PR has had a code review and a green CI run, and destructive migrations still need Jason's approval; see `CLAUDE.md`, Migrations. Don't use `supabase db push`: these databases were migrated by hand before the ledger existed, so `db push` would try to rerun everything (`docs/failure-modes.md`, FM-5).
 
 ## Repository layout
 
