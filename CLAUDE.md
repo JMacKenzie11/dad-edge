@@ -41,7 +41,7 @@ Multi-community accountability app for the BRAVE MAN framework: daily check-ins,
 
 - **Migrations reach a database only through `npm run db:migrate`,** never raw SQL, the SQL editor, or `supabase db push`. It keeps a ledger and applies only what's missing, each file in its own transaction.
 - Dev first: `npm run db:migrate -- --target dev --dry-run`, then without `--dry-run`. Check the permission probes with `--pending` before that.
-- **Any run against production is Jason's to approve, every run, even after a clean dry run.** It needs the CLI linked to production and the production project id typed (or `MIGRATE_PROD_CONFIRM` set only after his approval in chat). Relink the CLI to dev afterwards.
+- **Production migrations and merges are pre-approved, behind a code review (Jason, 2026-12-11).** Once a PR's CI run is green, Claude may run its migrations against production and merge it without asking each time. Before any production deploy (a production migration, a merge to `main`, or a Vercel production redeploy), run a code review of the change, fix what it finds, and list the findings and fixes in the PR description. Order: review and fixes, CI green, dev migration and probes, production dry run, production migration, merge. A production run still needs the CLI linked to production and the production project id typed (or `MIGRATE_PROD_CONFIRM`). Relink the CLI to dev afterwards.
 
 ## Commands
 
