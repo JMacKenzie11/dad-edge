@@ -347,6 +347,14 @@ Built from the AiMS-HQ write-up of how they made their app installable with noti
 - **Platform admins can't read anyone's devices.** They can read `push_log` (outcomes only, never message text) to see whether sends work.
 - **Endpoints are untrusted input.** The browser hands us a URL and the server calls it, so only the browsers' own push services are accepted, when saving and before every send.
 - **Separate VAPID key pairs for dev and production.** Production's pair is in Vercel (Production and Preview); dev's is in `.env.local`. Neither ever changes once devices use it.
+## Production deploys without per-run approval (2026-12-11)
+
+Jason, in chat: "You have approval to merge when CI is green and deploy any production databases. Make that a rule." And: "I want you to run a code review every time and fix the errors before you do a production deploy." Until then every production migration run was his to approve, every time (FM-5).
+
+- **The code review replaces his per-run approval.** Every production deploy (migration, merge to `main`, production redeploy) is preceded by a code review whose findings are fixed or answered and listed in the PR.
+- **Migrations run before the merge, so they must work with the code already live.** Adding is fine; dropping, renaming or tightening something the live code uses still goes to Jason, because between the migration and the deploy production would be broken.
+- **The rule can't approve changes to itself.** PRs that change CLAUDE.md, the migrate command or its target and CLI guards, or CI workflows still need Jason's approval. A code review of this rule's own PR raised it: otherwise a later PR could drop the review step and merge itself under the approval it removes.
+- **/ship and /steward keep their never-merge rule.** The pre-approval covers merges done outside those workflows.
 
 ## Automatic emails paused (2026-12-02)
 

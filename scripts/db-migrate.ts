@@ -5,7 +5,7 @@
  *   npm run db:migrate -- --target dev               apply pending to dev
  *   npm run db:migrate -- --target dev --baseline    record already-applied files (one time)
  *   npm run db:migrate -- --target prod --dry-run    what production is missing
- *   npm run db:migrate -- --target prod              Jason approves every run
+ *   npm run db:migrate -- --target prod              pre-approved behind review + green CI (CLAUDE.md)
  *
  * Why this exists (docs/failure-modes.md FM-5): migrations were applied by
  * hand, so no database recorded which ones ran, and the README's `supabase
@@ -25,8 +25,11 @@
  *   prod  CLI must be linked to production, AND the run must be confirmed
  *         by typing the production project id (interactive) or by
  *         MIGRATE_PROD_CONFIRM=<production project id> (non-interactive).
- *         Claude only sets that after Jason approves that specific run in
- *         chat, every time, even after a clean dry run.
+ *         Claude sets that only once CLAUDE.md's conditions for a
+ *         pre-approved production run hold (code review fixed, CI green and
+ *         linked, dev first, a dry run listing only the PR's migrations),
+ *         or after Jason approves that run in chat. Destructive migrations
+ *         and changes to these guards always need his approval.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
