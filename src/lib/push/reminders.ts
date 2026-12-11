@@ -8,20 +8,29 @@ import { localHour } from "@/lib/jobs/timezones";
  * member never gets more than one reminder push a morning.
  *
  *   Sunday, nothing set for next week     → plan next week
+ *   Monday, nothing set for this week     → plan this week
  *   missions whose last day was yesterday → mark the ones you did (grouped)
- *   both on a Sunday                      → one notification covering both
+ *   planning and open missions together   → one notification covering both
  *
  * DECISIONS.md "Morning reminder pushes".
  */
 
-export type ReminderKind = "plan_week" | "open_missions" | "plan_week_open_missions";
+export type ReminderKind =
+  | "plan_week"
+  | "plan_this_week"
+  | "open_missions"
+  | "plan_week_open_missions"
+  | "plan_this_week_open_missions";
 
 export type ReminderInput = {
   /** Today in his time zone, YYYY-MM-DD. */
   today: string;
   isSunday: boolean;
+  isMonday: boolean;
   /** He has at least one mission of his own (not a challenge's) set for next week. */
   nextWeekPlanned: boolean;
+  /** The same for the week that's under way. */
+  thisWeekPlanned: boolean;
   /** His missions whose last day was yesterday and that are still open. */
   openYesterday: { description: string }[];
   /** Monday of the week yesterday falls in. */
@@ -53,32 +62,55 @@ function weekUrl(monday: string, thisMonday: string): string {
 export function morningReminder(
   input: ReminderInput,
 ): { kind: ReminderKind; message: PushMessage } | null {
-  const plan = input.isSunday && !input.nextWeekPlanned;
+  const planNext = input.isSunday && !input.nextWeekPlanned;
+  const planThis = input.isMonday && !input.thisWeekPlanned;
   const open = input.openYesterday;
 
-  if (plan && open.length > 0) {
+  if ((planNext || planThis) && open.length > 0) {
     const rest =
       open.length === 1
         ? "close out the one from yesterday that's still open"
         : `close out the ${open.length} from yesterday that are still open`;
-    return {
-      kind: "plan_week_open_missions",
-      message: {
-        title: "Plan next week.",
-        body: `Set your missions for next week, and ${rest}.`,
-        url: "/missions",
-        tag: "reminder-plan-week",
-      },
-    };
+    return planNext
+      ? {
+          kind: "plan_week_open_missions",
+          message: {
+            title: "Plan next week.",
+            body: `Set your missions for next week, and ${rest}.`,
+            url: "/missions",
+            tag: "reminder-plan-week",
+          },
+        }
+      : {
+          kind: "plan_this_week_open_missions",
+          message: {
+            title: "Plan this week.",
+            body: `Set your missions for this week, and ${rest}.`,
+            url: "/missions",
+            tag: "reminder-plan-week",
+          },
+        };
   }
 
-  if (plan) {
+  if (planNext) {
     return {
       kind: "plan_week",
       message: {
         title: "Plan next week.",
         body: "Set your missions for next week before Monday gets here.",
         url: `/missions?week=${input.nextMonday}`,
+        tag: "reminder-plan-week",
+      },
+    };
+  }
+
+  if (planThis) {
+    return {
+      kind: "plan_this_week",
+      message: {
+        title: "Plan this week.",
+        body: "Your week started with no missions set. Take five minutes and set them.",
+        url: "/missions",
         tag: "reminder-plan-week",
       },
     };
@@ -111,6 +143,40 @@ export function morningReminder(
   return null;
 }
 
+/**
+ * One of every reminder, for a platform admin to see on his own devices
+ * (/admin/jobs, "Sample reminders (to me)"). Built from morningReminder with
+ * made-up facts, so a sample always reads exactly like the real thing. Each
+ * gets its own tag, so they stack instead of replacing each other.
+ */
+export function sampleReminders(): { kind: ReminderKind; message: PushMessage }[] {
+  const sunday: ReminderInput = {
+    today: "2026-12-13", isSunday: true, isMonday: false, nextWeekPlanned: false, thisWeekPlanned: true,
+    openYesterday: [], yesterdayMonday: "2026-12-07", thisMonday: "2026-12-07", nextMonday: "2026-12-14",
+  };
+  const monday: ReminderInput = {
+    ...sunday, today: "2026-12-14", isSunday: false, isMonday: true, thisWeekPlanned: false,
+    thisMonday: "2026-12-14", nextMonday: "2026-12-21",
+  };
+  const wednesday: ReminderInput = { ...monday, today: "2026-12-16", isMonday: false, yesterdayMonday: "2026-12-14" };
+  const two = [{ description: "Lift weights for 45 minutes" }, { description: "Take Ava for pancakes" }];
+  const inputs: ReminderInput[] = [
+    sunday,
+    monday,
+    { ...wednesday, openYesterday: [{ description: "Take Ava for pancakes before school" }] },
+    { ...wednesday, openYesterday: [...two, { description: "Call Dad" }] },
+    { ...sunday, openYesterday: two },
+    { ...monday, openYesterday: [{ description: "Call Dad" }] },
+  ];
+  return inputs.map((input, i) => {
+    const r = morningReminder(input)!;
+    return {
+      kind: r.kind,
+      message: { ...r.message, title: `Sample: ${r.message.title}`, tag: `reminder-sample-${i + 1}` },
+    };
+  });
+}
+
 /** The local hour the morning reminder goes out. */
 export const REMINDER_HOUR = 8;
 /**
@@ -131,9 +197,12 @@ export type ReminderClock = {
   hour: number;
   today: string;
   isSunday: boolean;
+  isMonday: boolean;
   yesterday: string;
   yesterdayMonday: string;
   thisMonday: string;
+  /** Sunday that ends the week under way. */
+  thisSunday: string;
   nextMonday: string;
   nextSunday: string;
   /** Yesterday's week can still be changed, so its missions can still be completed. */
@@ -153,9 +222,11 @@ export function reminderClock(now: Date, timezone: string, graceDays: number): R
     hour: localHour(now, timezone),
     today,
     isSunday: new Date(`${today}T00:00:00Z`).getUTCDay() === 0,
+    isMonday: today === thisMonday,
     yesterday,
     yesterdayMonday: today === thisMonday ? addDaysISO(thisMonday, -7) : thisMonday,
     thisMonday,
+    thisSunday: addDaysISO(thisMonday, 6),
     nextMonday,
     nextSunday: addDaysISO(nextMonday, 6),
     yesterdayEditable: yesterday >= resolveEditWindow(now, timezone, graceDays).earliest,

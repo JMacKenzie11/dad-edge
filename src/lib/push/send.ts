@@ -21,7 +21,13 @@ import { isPushServiceEndpoint } from "./endpoint";
  * DECISIONS.md "Installable app and push notifications".
  */
 
-export type PushKind = "test" | "plan_week" | "open_missions" | "plan_week_open_missions";
+export type PushKind =
+  | "test"
+  | "plan_week"
+  | "plan_this_week"
+  | "open_missions"
+  | "plan_week_open_missions"
+  | "plan_this_week_open_missions";
 
 export type PushMessage = {
   title: string;

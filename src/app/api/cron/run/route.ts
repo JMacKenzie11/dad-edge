@@ -13,6 +13,8 @@ import { runHelpContentAutoRegen } from "@/lib/jobs/help-content-auto-regen";
 import { runMissionGoalFit } from "@/lib/jobs/mission-goal-fit";
 import { runCoachingDigest } from "@/lib/jobs/coaching-digest";
 import { runPushReminders } from "@/lib/jobs/push-reminders";
+import { sampleReminders } from "@/lib/push/reminders";
+import { sendPush } from "@/lib/push/send";
 import { auditLog } from "@/lib/audit";
 
 export const runtime = "nodejs";
@@ -90,6 +92,22 @@ export async function POST(req: NextRequest) {
     case "push-reminders":
       result = await runPushReminders(now);
       break;
+    // One of every reminder push, to the admin running it and nobody else.
+    case "push-samples": {
+      let sent = 0;
+      const errors: string[] = [];
+      for (const r of sampleReminders()) {
+        try {
+          const tally = await sendPush(user.id, r.kind, r.message);
+          sent += tally.sent;
+          if (tally.sent === 0) errors.push(`${r.kind}: no device took it (${JSON.stringify(tally)})`);
+        } catch (e) {
+          errors.push(`${r.kind}: ${(e as Error).message}`);
+        }
+      }
+      result = { job: "push-samples", ok: errors.length === 0, sent, errors };
+      break;
+    }
     default:
       return NextResponse.json(
         {
@@ -106,6 +124,7 @@ export async function POST(req: NextRequest) {
             "mark-goals-for-review",
             "help-content-auto-regen",
             "push-reminders",
+            "push-samples",
           ],
         },
         { status: 400 },

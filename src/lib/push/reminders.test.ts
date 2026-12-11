@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { addDaysISO, morningReminder, reminderClock, shortMission, type ReminderInput } from "./reminders";
+import { addDaysISO, morningReminder, reminderClock, sampleReminders, shortMission, type ReminderInput } from "./reminders";
 
 // Sunday 2026-12-13: this week runs Mon 12-07 to Sun 12-13, next week starts 12-14.
 const sunday: ReminderInput = {
   today: "2026-12-13",
   isSunday: true,
+  isMonday: false,
   nextWeekPlanned: false,
+  thisWeekPlanned: true,
   openYesterday: [],
   yesterdayMonday: "2026-12-07",
   thisMonday: "2026-12-07",
@@ -16,7 +18,9 @@ const sunday: ReminderInput = {
 const monday: ReminderInput = {
   today: "2026-12-14",
   isSunday: false,
+  isMonday: true,
   nextWeekPlanned: false,
+  thisWeekPlanned: true,
   openYesterday: [],
   yesterdayMonday: "2026-12-07",
   thisMonday: "2026-12-14",
@@ -24,7 +28,7 @@ const monday: ReminderInput = {
 };
 
 // Wednesday 2026-12-16: yesterday is in this week.
-const wednesday: ReminderInput = { ...monday, today: "2026-12-16", yesterdayMonday: "2026-12-14" };
+const wednesday: ReminderInput = { ...monday, today: "2026-12-16", isMonday: false, yesterdayMonday: "2026-12-14" };
 
 const NO_DASHES = /[–—]/;
 
@@ -79,6 +83,28 @@ describe("morningReminder", () => {
     expect(r?.kind).toBe("open_missions");
   });
 
+  it("reminds him on Monday to plan the week that just started, when it has none of his missions", () => {
+    const r = morningReminder({ ...monday, thisWeekPlanned: false });
+    expect(r?.kind).toBe("plan_this_week");
+    expect(r?.message.title).toBe("Plan this week.");
+    expect(r?.message.url).toBe("/missions");
+  });
+
+  it("says nothing on Monday once this week has a mission", () => {
+    expect(morningReminder({ ...monday, thisWeekPlanned: true })).toBeNull();
+  });
+
+  it("never sends the this-week reminder on another day", () => {
+    expect(morningReminder({ ...wednesday, thisWeekPlanned: false })).toBeNull();
+  });
+
+  it("folds Monday's planning and Sunday's open missions into one notification", () => {
+    const r = morningReminder({ ...monday, thisWeekPlanned: false, openYesterday: [{ description: "Call Dad" }] });
+    expect(r?.kind).toBe("plan_this_week_open_missions");
+    expect(r?.message.title).toBe("Plan this week.");
+    expect(r?.message.body).toContain("the one from yesterday");
+  });
+
   it("says nothing when there's nothing to say", () => {
     expect(morningReminder(wednesday)).toBeNull();
   });
@@ -95,6 +121,18 @@ describe("morningReminder", () => {
       expect(r!.message.title + r!.message.body).not.toMatch(NO_DASHES);
       expect(r!.message.tag).toMatch(/^reminder-/);
     }
+  });
+});
+
+describe("sampleReminders", () => {
+  it("has one of every reminder, each with its own tag so none replaces another", () => {
+    const samples = sampleReminders();
+    expect(new Set(samples.map((s) => s.kind))).toEqual(
+      new Set(["plan_week", "plan_this_week", "open_missions", "plan_week_open_missions", "plan_this_week_open_missions"]),
+    );
+    expect(samples.filter((s) => s.kind === "open_missions")).toHaveLength(2);
+    expect(new Set(samples.map((s) => s.message.tag)).size).toBe(samples.length);
+    for (const s of samples) expect(s.message.title.startsWith("Sample: ")).toBe(true);
   });
 });
 
@@ -134,6 +172,8 @@ describe("reminderClock", () => {
       hour: 8,
       today: "2026-12-13",
       isSunday: true,
+      isMonday: false,
+      thisSunday: "2026-12-13",
       yesterday: "2026-12-12",
       yesterdayMonday: "2026-12-07",
       thisMonday: "2026-12-07",
@@ -146,6 +186,7 @@ describe("reminderClock", () => {
   it("puts Monday's yesterday in last week", () => {
     const c = reminderClock(new Date("2026-12-14T14:00:00Z"), "America/Chicago", 3);
     expect(c.isSunday).toBe(false);
+    expect(c.isMonday).toBe(true);
     expect(c.yesterday).toBe("2026-12-13");
     expect(c.yesterdayMonday).toBe("2026-12-07");
     expect(c.yesterdayEditable).toBe(true);

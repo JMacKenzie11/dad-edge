@@ -369,6 +369,8 @@ Jason asked for two push reminders: Sunday-morning mission planning, skipped onc
 - **Missed runs catch up until noon.** A member who hasn't had the morning's reminder is picked up by any run from 8 to 11:59 AM his time. A code review pointed out that a run handling a whole time zone at 8 AM could time out part way, and with an 8-AM-only check the rest would never get theirs. The route also has 300 seconds and handles five members at a time. A manual run from the job runner (`POST /api/cron/run?job=push-reminders`) catches up the same way and never sends outside that window.
 - **A community time zone the date library can't read skips its members, not everyone.** The admin form accepts any text there; the job reports those members as errors and carries on.
 - **No opt-out per reminder yet.** TURN OFF on the profile stops all of them on that device.
+- **Monday catches the man who let Sunday go by (added the same day, Jason's call).** At 8 AM Monday, a man with no mission of his own in the week that just started gets "Plan this week." on the same rules as Sunday, folded into the same notification as Sunday's open missions. Tuesday onward, nothing more: the open-missions reminder takes over.
+- **Samples go only to the admin who asks.** "Sample reminders (to me)" on `/admin/jobs` sends one of each reminder, built by the same code with made-up missions and marked "Sample:", to the caller's own devices. The production push keys live only in Vercel, so this is how a reminder gets checked on a real phone.
 
 ## Production deploys without per-run approval (2026-12-11)
 
