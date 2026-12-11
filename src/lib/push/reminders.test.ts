@@ -111,6 +111,16 @@ describe("shortMission", () => {
     expect(long.startsWith(s.slice(0, -1))).toBe(true);
   });
 
+  it("never cuts an emoji in half", () => {
+    const s = shortMission(`${"x".repeat(59)}\u{1F4AA}${"y".repeat(10)}`);
+    expect(s).toBe(`${"x".repeat(59)}\u{1F4AA}…`);
+    expect(s).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
+  it("swaps double quotes inside a mission for single ones, so the quoting stays clean", () => {
+    expect(shortMission('Call "Dad" on Sunday')).toBe("Call 'Dad' on Sunday");
+  });
+
   it("puts a mission written over several lines on one line", () => {
     expect(shortMission("Lift\n\nweights   today")).toBe("Lift weights today");
   });
@@ -144,6 +154,10 @@ describe("reminderClock", () => {
   it("knows yesterday's week is locked when the community gives no grace", () => {
     const c = reminderClock(new Date("2026-12-14T14:00:00Z"), "America/Chicago", 0);
     expect(c.yesterdayEditable).toBe(false);
+  });
+
+  it("throws on a time zone name it can't read, for the job to skip that member", () => {
+    expect(() => reminderClock(new Date("2026-12-13T14:00:00Z"), "Central", 3)).toThrow();
   });
 
   it("uses the member's own time zone, not the server's", () => {

@@ -32,11 +32,16 @@ export type ReminderInput = {
 
 const MAX_MISSION_CHARS = 60;
 
-/** A mission's words on one line, cut at a word to fit a notification. */
+/**
+ * A mission's words on one line, cut at a word to fit a notification. Counts
+ * whole characters, so an emoji is never split, and turns double quotes into
+ * single ones, because the notification puts the mission in double quotes.
+ */
 export function shortMission(description: string): string {
-  const flat = description.replace(/\s+/g, " ").trim();
-  if (flat.length <= MAX_MISSION_CHARS) return flat;
-  const cut = flat.slice(0, MAX_MISSION_CHARS);
+  const flat = description.replace(/\s+/g, " ").trim().replace(/["\u201C\u201D]/g, "'");
+  const chars = Array.from(flat);
+  if (chars.length <= MAX_MISSION_CHARS) return flat;
+  const cut = chars.slice(0, MAX_MISSION_CHARS).join("");
   const lastSpace = cut.lastIndexOf(" ");
   return `${(lastSpace > 20 ? cut.slice(0, lastSpace) : cut).replace(/[\s,.;:]+$/, "")}…`;
 }
@@ -108,6 +113,12 @@ export function morningReminder(
 
 /** The local hour the morning reminder goes out. */
 export const REMINDER_HOUR = 8;
+/**
+ * The last local hour a run still sends that morning's reminder to a member
+ * who hasn't had it: a run cut short at 8 AM, or a missed cron, is caught up
+ * by the next one. After this, the day's reminder is dropped.
+ */
+export const REMINDER_LAST_HOUR = 11;
 
 /** YYYY-MM-DD plus n days, in plain calendar arithmetic (no time zone). */
 export function addDaysISO(iso: string, n: number): string {

@@ -127,7 +127,10 @@ export async function getEditWindow(
     .from("memberships")
     .select("communities:community_id(timezone, week_lock_days)")
     .eq("user_id", userId)
-    .eq("status", "active");
+    .eq("status", "active")
+    // First joined first, so his time zone doesn't depend on row order
+    // (the reminder push job picks it the same way).
+    .order("joined_at");
   const communities = ((memberships ?? []) as Array<{
     communities:
       | { timezone: string; week_lock_days: number }

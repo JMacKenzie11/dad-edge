@@ -1,11 +1,17 @@
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import { sendPush, usersWithPushDevices, webPushTransport, type Transport } from "@/lib/push/send";
-import { morningReminder, reminderClock, REMINDER_HOUR } from "@/lib/push/reminders";
+import {
+  morningReminder,
+  reminderClock,
+  REMINDER_HOUR,
+  REMINDER_LAST_HOUR,
+  type ReminderClock,
+} from "@/lib/push/reminders";
 import type { JobResult } from "@/lib/jobs/utils";
 
 /**
- * The 8 AM reminder push, run every hour (vercel.json). For each member with
- * a device turned on, once it's 8 AM in his community's time zone:
+ * The morning reminder push, run every hour (vercel.json). For each member
+ * with a device turned on, from 8 AM in his community's time zone:
  *
  *   - Sunday: plan next week, unless he already has a mission of his own set
  *     for it (challenge missions fill themselves in, so they don't count).
@@ -13,9 +19,11 @@ import type { JobResult } from "@/lib/jobs/utils";
  *     as one grouped notification, while that week can still be changed.
  *
  * Both on a Sunday go out as one notification; never more than one a morning.
- * A row in push_reminders_sent, written before sending, stops a second run
- * the same day from sending it again. `force` skips the 8 AM check (manual
- * runs); the once-a-day rule still holds.
+ * A row in push_reminders_sent, written before sending, marks the morning
+ * done. A member who hasn't had it is picked up by any run from 8 AM to
+ * 11:59 AM his time, so a run that timed out or a missed cron is caught up by
+ * the next one, and a manual run from the job runner does the same. `force`
+ * skips the hours (tests and dev checks only); the once-a-day rule still holds.
  *
  * DECISIONS.md "Morning reminder pushes".
  */
@@ -28,6 +36,9 @@ type Membership = {
     | { timezone: string; week_lock_days: number; status: string }[]
     | null;
 };
+
+/** Members handled at once. Each is a few queries and a push per device. */
+const CONCURRENCY = 5;
 
 export async function runPushReminders(
   now: Date = new Date(),
@@ -47,9 +58,6 @@ export async function runPushReminders(
   }
   if (userIds.length === 0) return { job, ok: true, processed: 0, sent: 0, errors };
 
-  // Active memberships in active communities. His time zone is the one of
-  // the community he joined first; his edit grace is the largest of them,
-  // as on /missions (getEditWindow).
   const memberships: Membership[] = [];
   for (let i = 0; i < userIds.length; i += 200) {
     const { data, error } = await svc
@@ -61,23 +69,51 @@ export async function runPushReminders(
     memberships.push(...((data ?? []) as Membership[]));
   }
 
-  const byUser = new Map<string, { joined_at: string; timezone: string; grace: number }[]>();
+  // His time zone: the community he joined first, as on /missions
+  // (getEditWindow). His edit grace: the largest across his active
+  // memberships, as the week-lock trigger counts it. Someone with no active
+  // community gets nothing.
+  const byUser = new Map<string, { joined_at: string; timezone: string; grace: number; active: boolean }[]>();
   for (const m of memberships) {
     const c = Array.isArray(m.communities) ? m.communities[0] : m.communities;
-    if (!c || c.status !== "active") continue;
+    if (!c) continue;
     const list = byUser.get(m.user_id) ?? [];
-    list.push({ joined_at: m.joined_at, timezone: c.timezone, grace: c.week_lock_days });
+    list.push({ joined_at: m.joined_at, timezone: c.timezone, grace: c.week_lock_days, active: c.status === "active" });
     byUser.set(m.user_id, list);
   }
 
+  const due: { userId: string; clock: ReminderClock }[] = [];
   for (const [userId, communities] of byUser) {
+    if (!communities.some((c) => c.active)) continue;
     communities.sort((a, b) => a.joined_at.localeCompare(b.joined_at));
-    const timezone = communities[0].timezone;
-    const grace = Math.max(...communities.map((c) => c.grace));
-    const clock = reminderClock(now, timezone, grace);
-    if (!options?.force && clock.hour !== REMINDER_HOUR) continue;
-    processed += 1;
+    try {
+      const clock = reminderClock(now, communities[0].timezone, Math.max(...communities.map((c) => c.grace)));
+      if (!options?.force && (clock.hour < REMINDER_HOUR || clock.hour > REMINDER_LAST_HOUR)) continue;
+      due.push({ userId, clock });
+    } catch (e) {
+      // A time zone the date library can't read: skip him, not everyone.
+      errors.push(`${userId}: time zone "${communities[0].timezone}": ${(e as Error).message}`);
+    }
+  }
+  if (due.length === 0) return { job, ok: errors.length === 0, processed, sent, errors };
 
+  // Who already had this morning's reminder.
+  const done = new Set<string>();
+  for (let i = 0; i < due.length; i += 200) {
+    const slice = due.slice(i, i + 200);
+    const { data, error } = await svc
+      .from("push_reminders_sent")
+      .select("user_id, sent_on")
+      .in("user_id", slice.map((d) => d.userId))
+      .in("sent_on", [...new Set(slice.map((d) => d.clock.today))])
+      .eq("slot", "morning");
+    if (error) return { job, ok: false, errors: [...errors, `already sent: ${error.message}`] };
+    for (const r of (data ?? []) as { user_id: string; sent_on: string }[]) done.add(`${r.user_id}|${r.sent_on}`);
+  }
+  const todo = due.filter((d) => !done.has(`${d.userId}|${d.clock.today}`));
+
+  async function remind({ userId, clock }: { userId: string; clock: ReminderClock }) {
+    processed += 1;
     try {
       let nextWeekPlanned = true;
       if (clock.isSunday) {
@@ -107,14 +143,15 @@ export async function runPushReminders(
       }
 
       const reminder = morningReminder({ ...clock, nextWeekPlanned, openYesterday });
-      if (!reminder) continue;
+      if (!reminder) return;
 
-      // Claim the day before sending: a second run finds the row and stops.
+      // Claim the morning before sending: a run that overlaps this one finds
+      // the row and stops.
       const { error: claimError } = await svc
         .from("push_reminders_sent")
         .insert({ user_id: userId, sent_on: clock.today, slot: "morning" });
       if (claimError) {
-        if (claimError.code === "23505") continue;
+        if (claimError.code === "23505") return;
         throw new Error(`claim: ${claimError.message}`);
       }
 
@@ -123,6 +160,10 @@ export async function runPushReminders(
     } catch (e) {
       errors.push(`${userId}: ${(e as Error).message}`);
     }
+  }
+
+  for (let i = 0; i < todo.length; i += CONCURRENCY) {
+    await Promise.all(todo.slice(i, i + CONCURRENCY).map(remind));
   }
 
   return { job, ok: errors.length === 0, processed, sent, errors };

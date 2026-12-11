@@ -84,8 +84,9 @@ export async function POST(req: NextRequest) {
     case "help-content-auto-regen":
       result = await runHelpContentAutoRegen();
       break;
-    // No force here: a manual run reaches only members for whom it's 8 AM,
-    // so it can catch up a missed hour but never push everyone at once.
+    // No force here: a manual run reaches only members for whom it's between
+    // 8 and 11:59 AM and who haven't had today's reminder, so it catches up a
+    // missed or cut-short run but never pushes everyone at once.
     case "push-reminders":
       result = await runPushReminders(now);
       break;
