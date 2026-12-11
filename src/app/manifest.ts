@@ -1,52 +1,41 @@
 import type { MetadataRoute } from "next";
 
 /**
- * Web App Manifest — powers Add-to-Home-Screen on Android / Chrome
- * (iOS reads separate `apple-mobile-web-app-*` meta tags + the
- * `/apple-icon.png` (src/app/apple-icon.png); see
- * the appleWebApp block in src/app/layout.tsx).
+ * Web App Manifest: what an installed copy of the app is (name, icons,
+ * window). iOS also reads the appleWebApp block in src/app/layout.tsx and
+ * /apple-icon.png (src/app/apple-icon.png).
  *
- * Black background_color + theme_color matches the app's dark
- * chrome so the launch splash and system toolbar don't flash white
- * before the app paints.
+ * `id` never changes. Earlier versions shipped without one, so browsers
+ * used start_url ("/today") as the app's identity; pinning id to that same
+ * value keeps every existing home-screen install the same app. A new id
+ * would make installed copies a different app. start_url may change freely.
+ *
+ * Black background_color + theme_color match the app's dark chrome, so the
+ * window an installed app opens doesn't flash white before the first page
+ * paints.
+ *
+ * Relative URLs resolve against the manifest's own address, so an app
+ * installed from a preview or a second domain opens that domain.
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/today",
     name: "Dad Edge OS",
     short_name: "Dad Edge",
     description:
       "Daily check-ins, day-anchored missions, community leaderboards.",
     start_url: "/today",
+    scope: "/",
     display: "standalone",
+    orientation: "any",
     background_color: "#000000",
     theme_color: "#000000",
     icons: [
-      {
-        src: "/icon.png",
-        sizes: "32x32",
-        type: "image/png",
-      },
-      {
-        src: "/apple-icon.png",
-        sizes: "180x180",
-        type: "image/png",
-      },
-      // Android uses these for the splash + launcher — same 180×180
-      // source scales cleanly for the sizes home-screen launchers ask
-      // for. "any maskable" lets Android crop it into shaped launcher
-      // icons without losing the mark.
-      {
-        src: "/apple-icon.png",
-        sizes: "192x192",
-        type: "image/png",
-        purpose: "maskable",
-      },
-      {
-        src: "/apple-icon.png",
-        sizes: "512x512",
-        type: "image/png",
-        purpose: "maskable",
-      },
+      { src: "/icons/app-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/icons/app-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      // Logo inside the central 80%, so Android can crop it to a circle or
+      // squircle without cutting the mark.
+      { src: "/icons/app-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }

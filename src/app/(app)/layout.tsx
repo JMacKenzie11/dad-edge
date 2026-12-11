@@ -9,6 +9,7 @@ import { PostHogBridge } from "@/components/analytics/posthog-bridge";
 import { hasVisibleCourses } from "@/lib/resources/queries";
 import { myBilling } from "@/lib/billing/member";
 import { PaymentBanner } from "@/components/shell/payment-banner";
+import { PwaBridge } from "@/components/pwa/pwa-bridge";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, readOnly } = await requireAccess();
@@ -24,7 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <CurrentHelpViewProvider>
-      <div className="min-h-screen pb-16 md:pb-0">
+      <div className="min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
         <AppHeader
           userInitials={initials || "•"}
           readOnly={readOnly}
@@ -58,6 +59,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <BottomNav />
         <HelpWidget role={user.is_platform_admin ? "admin" : "member"} />
         <PostHogBridge userId={user.id} />
+        <PwaBridge />
       </div>
     </CurrentHelpViewProvider>
   );

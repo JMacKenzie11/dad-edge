@@ -40,7 +40,7 @@ const adminItem = { href: "/admin", label: "Admin", icon: "⚙" } as const;
 export function BottomNav() {
   const pathname = usePathname();
   return (
-    <nav className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-[color:var(--color-bg)] border-t border-[color:var(--color-border)]">
+    <nav className="safe-bottom md:hidden fixed bottom-0 inset-x-0 z-20 bg-[color:var(--color-bg)] border-t border-[color:var(--color-border)]">
       <ul className="grid grid-cols-5">
         {items.map((it) => {
           const active = pathname.startsWith(it.href);

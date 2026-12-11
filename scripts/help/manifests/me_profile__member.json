@@ -34,12 +34,31 @@
     {
       "kind": "button",
       "label": "SAVE CHANGES"
+    },
+    {
+      "kind": "button",
+      "label": "INSTALL"
+    },
+    {
+      "kind": "button",
+      "label": "TURN ON"
+    },
+    {
+      "kind": "button",
+      "label": "SEND A TEST"
+    },
+    {
+      "kind": "button",
+      "label": "TURN OFF"
     }
   ],
-  "source_hash": "a4453f47fa6e453e",
+  "source_hash": "c1603df205cce8b5",
   "source_files": [
     "src/app/(app)/me/profile/page.tsx",
     "src/app/(app)/me/profile/actions.ts",
-    "src/app/(app)/me/profile/edit-form.tsx"
+    "src/app/(app)/me/profile/edit-form.tsx",
+    "src/app/(app)/me/profile/install-card.tsx",
+    "src/app/(app)/me/profile/notifications-card.tsx",
+    "src/app/(app)/me/profile/push-actions.ts"
   ]
 }

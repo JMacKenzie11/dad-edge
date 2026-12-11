@@ -320,6 +320,39 @@ export const PROBES: Probe[] = [
     sql: "select public.mcp_request_gate()", expect: "refuse", detail: /only through its MCP server|permission denied for schema/ },
   { id: "OA9", what: "a signed-in member can't call the token hook", kind: "write", as: "alice",
     sql: "select public.mcp_access_token_hook(jsonb_build_object('user_id', :alice, 'claims', jsonb_build_object('sub', :alice, 'role', 'authenticated', 'client_id', :goodClient)))", expect: "refuse", detail: /permission denied/ },
+  // Push notifications (DECISIONS.md "Installable app and push notifications").
+  // A member sees and removes only his own devices; nobody else does, admins
+  // included. Rows arrive only through save_push_subscription, which always
+  // saves for the caller. Order matters: writes here stay for later probes.
+  { id: "PS1", what: "alice can read her own push devices", kind: "read", as: "alice",
+    sql: "select count(*) from public.push_subscriptions where user_id = :alice", control: "select count(*) from public.push_subscriptions where user_id = :alice", expect: "some" },
+  { id: "PS2", what: "bob (same community) can't read alice's push devices", kind: "read", as: "bob",
+    sql: "select count(*) from public.push_subscriptions where user_id = :alice", control: "select count(*) from public.push_subscriptions where user_id = :alice", expect: "zero" },
+  { id: "PS3", what: "erin (platform admin) can't read alice's push devices", kind: "read", as: "erin",
+    sql: "select count(*) from public.push_subscriptions where user_id = :alice", control: "select count(*) from public.push_subscriptions where user_id = :alice", expect: "zero" },
+  { id: "PS4", what: "bob can't delete alice's push device", kind: "write", as: "bob",
+    sql: "delete from public.push_subscriptions where user_id = :alice", expect: "refuse" },
+  { id: "PS5", what: "alice can't insert a push device directly", kind: "write", as: "alice",
+    sql: "insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values (:alice, 'https://fcm.googleapis.com/fcm/send/zzprobe-direct', repeat('k', 30), repeat('a', 10))", expect: "refuse" },
+  { id: "PS6", what: "alice can't hand her push device to bob", kind: "write", as: "alice",
+    sql: "update public.push_subscriptions set user_id = :bob where user_id = :alice", expect: "refuse" },
+  { id: "PS7", what: "saving a device through the function saves it for alice", kind: "read", as: "alice",
+    sql: "select count(*) from (select public.save_push_subscription('https://fcm.googleapis.com/fcm/send/zzprobe-new', repeat('k', 30), repeat('a', 10), 'Chrome on Mac') as id) x join public.push_subscriptions s on s.id = x.id where s.user_id = :alice",
+    control: "select 1", expect: "some" },
+  { id: "PS8", what: "bob turning on a shared device takes it over from alice", kind: "read", as: "bob",
+    sql: "select count(*) from (select public.save_push_subscription('https://web.push.apple.com/zzprobe-shared', repeat('k', 30), repeat('a', 10), 'iPhone') as id) x join public.push_subscriptions s on s.id = x.id where s.user_id = :bob",
+    control: "select 1", expect: "some" },
+  { id: "PS9", what: "a signed-out caller can't save a device", kind: "write", as: "alice", role: "owner",
+    // Earlier probes' claims are transaction-local and still set; clear them first.
+    sql: "select public.save_push_subscription('https://fcm.googleapis.com/fcm/send/zzprobe-anon', repeat('k', 30), repeat('a', 10)) from (select set_config('request.jwt.claims', '{}', true)) z", expect: "refuse", detail: /not signed in/ },
+  { id: "PS10", what: "alice can delete her own push device", kind: "write", as: "alice",
+    sql: "delete from public.push_subscriptions where user_id = :alice and endpoint = 'https://fcm.googleapis.com/fcm/send/zzprobe-alice'", expect: "allow" },
+  { id: "PL1", what: "alice can't read the push send log, even her own rows", kind: "read", as: "alice",
+    sql: "select count(*) from public.push_log where user_id = :alice", control: "select count(*) from public.push_log where user_id = :alice", expect: "zero" },
+  { id: "PL2", what: "erin (platform admin) can read the push send log", kind: "read", as: "erin",
+    sql: "select count(*) from public.push_log where user_id = :alice", control: "select count(*) from public.push_log where user_id = :alice", expect: "some" },
+  { id: "PL3", what: "alice can't write the push send log", kind: "write", as: "alice",
+    sql: "insert into public.push_log (user_id, kind, outcome) values (:alice, 'test', 'sent')", expect: "refuse" },
 ];
 
 // ---------------------------------------------------------------------------
@@ -409,6 +442,14 @@ function fixturesSql(ids: Ids): string {
       execute $c$update public.missions set done_dates = array[${LOCKED_MON}] where user_id = '${ids.bob}' and target_date = ${LOCKED_MON} + 4$c$;
     end if;
     execute $c$insert into public.weeks (community_id, start_date, locked_at) values ('${ids.commA}', ${LOCKED_MON}, now())$c$;
+  end if;
+  -- Push devices: two for alice (one she keeps, one a shared computer bob
+  -- signs in on later), and a log row (once the push migration exists).
+  if to_regclass('public.push_subscriptions') is not null then
+    execute $c$insert into public.push_subscriptions (user_id, endpoint, p256dh, auth, device_label) values
+      ('${ids.alice}', 'https://fcm.googleapis.com/fcm/send/zzprobe-alice', repeat('k', 30), repeat('a', 10), 'Chrome on Mac'),
+      ('${ids.alice}', 'https://web.push.apple.com/zzprobe-shared', repeat('k', 30), repeat('a', 10), 'iPhone')$c$;
+    execute $c$insert into public.push_log (user_id, kind, outcome, status_code) values ('${ids.alice}', 'test', 'sent', 201)$c$;
   end if;
   -- Coaching rows about alice (once the coaching migration exists).
   if to_regclass('public.mission_goal_fit') is not null then

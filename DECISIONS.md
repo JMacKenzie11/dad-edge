@@ -335,6 +335,19 @@ Jason wants paid sign-up to run itself: link a Stripe product to a community, an
 - **A failed welcome email never undoes a payment.** The membership stands and the failure is listed on `/admin/billing` for an admin to resend the invite. Found in the test-mode run: when the invite failed, the handler stopped, and Stripe's retry then found a finished membership and never sent it, so a man would have paid and never got his set-password link.
 - **Every Stripe notification is recorded once** (`stripe_events`, keyed by Stripe's event id), so a retried delivery can't send a second invite. The webhook re-reads the subscription from Stripe rather than trusting the order notifications arrive in.
 
+## Installable app and push notifications (2026-12-11)
+
+Built from the AiMS-HQ write-up of how they made their app installable with notifications switched on from the profile. Where this app differs:
+
+- **The manifest `id` is `/today`, not the bare origin.** The manifest shipped without an `id`, so browsers have been using `start_url` (`/today`) as the app's identity. A different `id` would turn every existing home-screen install into a different app. `start_url` stays `/today`: a signed-out member opening the app already goes to sign-in from there, so the write-up's `?source=app` marker has nothing to do here.
+- **The service worker does notifications only: no fetch handler, no cache.** Safari runs the worker in the page's process, and a worker that answers page loads can take pages down with it. Every page is a man's private data, so nothing is kept on the device. A test fails if a fetch handler or cache call appears in `public/sw.js`.
+- **Only the test notification is sent for now.** Automatic emails are paused (2026-12-02), and push for the same reminders is a product call, not a side effect of building the plumbing. The bell's kinds can each be sent with `sendPush` once Jason picks which ones.
+- **No launch screen and no scheduled push.** Both were optional in the write-up. The window shows the black background colour while `/today` loads.
+- **A shared device moves to whoever turns notifications on there, and signing out unsubscribes it.** A shared family computer must never show one man's notifications to another. Every sign-out button goes through `SignOutForm`; a source guard fails a bare `/logout` form.
+- **Platform admins can't read anyone's devices.** They can read `push_log` (outcomes only, never message text) to see whether sends work.
+- **Endpoints are untrusted input.** The browser hands us a URL and the server calls it, so only the browsers' own push services are accepted, when saving and before every send.
+- **Separate VAPID key pairs for dev and production.** Production's pair is in Vercel (Production and Preview); dev's is in `.env.local`. Neither ever changes once devices use it.
+
 ## Automatic emails paused (2026-12-02)
 
 Jason wants the app to send fewer emails; after seeing the list ("Just stop them all for now") every automatic email is paused with one switch in `src/lib/email.ts`. Account emails stay on, because without the invite or a password reset nobody can get in. The jobs keep running so the bell, the stored digests and the Coaching page are unchanged, and turning email back on is one line. Which emails come back, and how often, is still to decide.

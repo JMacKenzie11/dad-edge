@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { SignOutForm } from "@/components/pwa/sign-out-form";
 
 /**
  * Where a man lands when his access has ended. He's still signed in, and
@@ -13,7 +14,7 @@ export default function InactivePage() {
       <p className="text-sm text-[color:var(--color-text-muted)] max-w-sm">
         Your subscription has ended. Reach out to your community leader to reactivate.
       </p>
-      <form action="/logout" method="post" className="flex flex-col items-center gap-2">
+      <SignOutForm className="flex flex-col items-center gap-2">
         <button
           type="submit"
           className="h-10 px-4 rounded-md border border-[color:var(--color-border)] font-heading text-xs tracking-widest hover:bg-[color:var(--color-surface)]"
@@ -21,7 +22,7 @@ export default function InactivePage() {
           SIGN OUT
         </button>
         <span className="text-xs text-[color:var(--color-text-muted)]">Then sign in with a different account.</span>
-      </form>
+      </SignOutForm>
     </main>
   );
 }
