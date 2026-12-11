@@ -335,6 +335,14 @@ Jason wants paid sign-up to run itself: link a Stripe product to a community, an
 - **A failed welcome email never undoes a payment.** The membership stands and the failure is listed on `/admin/billing` for an admin to resend the invite. Found in the test-mode run: when the invite failed, the handler stopped, and Stripe's retry then found a finished membership and never sent it, so a man would have paid and never got his set-password link.
 - **Every Stripe notification is recorded once** (`stripe_events`, keyed by Stripe's event id), so a retried delivery can't send a second invite. The webhook re-reads the subscription from Stripe rather than trusting the order notifications arrive in.
 
+## Agents confirm Supabase CLI writes with SUPABASE_AGENT_CONFIRM (2026-12-11)
+
+Supabase CLI 3.5 refuses statements that can write when an agent runs it, unless given `--yes`, and says to ask the user first. Jason chose an opt-in over running the probes and migrations himself.
+
+- **`--yes` only with `SUPABASE_AGENT_CONFIRM=1`**, never by default, so the CLI's question still stops any write nobody meant.
+- **On production it also needs `MIGRATE_PROD_CONFIRM`.** A code review pointed out that a variable set once in a shell for the dev probes would otherwise skip the CLI's prompt on a production migration too. Production keeps both of its checks: the typed or confirmed project id, and CLAUDE.md's conditions.
+- **The same CLI cuts error messages at about 1,000 characters**, which broke the probes' report; see FM-19.
+
 ## Installable app and push notifications (2026-12-11)
 
 Built from the AiMS-HQ write-up of how they made their app installable with notifications switched on from the profile. Where this app differs:

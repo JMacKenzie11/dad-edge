@@ -543,8 +543,14 @@ function probeSql(p: Probe, ids: Ids): string {
 export type Slice = { from: number; to: number };
 
 export function buildSql(probes: Probe[], ids: Ids, pendingSql?: string, slice?: Slice): string {
+  // Probes that check the refusal's wording get the full text; the rest get
+  // a short excerpt, which is all their report line shows.
+  const keepFull = probes.filter((p) => p.kind === "write" && p.detail).map((p) => `'${p.id}'`);
+  const full = keepFull.length ? `e->>'id' in (${keepFull.join(", ")})` : "false";
   const report = slice
-    ? `(select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', e->>'id', 'outcome', e->>'outcome', 'n', e->'n', 'control', e->'control', 'rows', e->'rows', 'err', left(e->>'err', 90), 'detail', left(e->>'detail', 60))) order by i), '[]'::jsonb)
+    ? `(select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', e->>'id', 'outcome', e->>'outcome', 'n', e->'n', 'control', e->'control', 'rows', e->'rows',
+         'err', case when ${full} then e->>'err' else left(e->>'err', 90) end,
+         'detail', case when ${full} then e->>'detail' else left(e->>'detail', 60) end)) order by i), '[]'::jsonb)
        from jsonb_array_elements(res) with ordinality t(e, i) where i between ${slice.from} and ${slice.to})`
     : "res";
   return `begin;
@@ -640,10 +646,12 @@ function main(): void {
   // One run per slice of results (see Slice); each run is its own
   // rolled-back transaction with fresh fixtures.
   const observations: Observation[] = [];
-  let size = 12;
+  let runs = 0;
+  let size = 4; // ~1,000 characters fit about four results after base64
   for (let from = 1; from <= PROBES.length; ) {
     const slice = { from, to: Math.min(from + size - 1, PROBES.length) };
     const res = runLinkedSql(buildSql(PROBES, newIds(), pendingSql, slice));
+    runs += 1;
     let got: Observation[] | null = null;
     try {
       got = res.ok ? null : parseResults(res.message);
@@ -671,7 +679,7 @@ function main(): void {
   if (asJson) {
     console.log(JSON.stringify({ project: ref, pending: pendingPath ?? null, verdicts: verdicts.map((v) => ({ id: v.probe.id, pass: v.pass, observed: v.observed })) }, null, 2));
   } else {
-    console.log(`[rls:hazards] project ${ref}${pendingPath ? `, with pending ${pendingPath}` : ""}. Everything below ran in one transaction and was rolled back.\n`);
+    console.log(`[rls:hazards] project ${ref}${pendingPath ? `, with pending ${pendingPath}` : ""}. Results come from ${runs} runs of all ${PROBES.length} probes, each in its own transaction that was rolled back, each reporting a slice.\n`);
     for (const v of verdicts) {
       console.log(`${v.pass ? "PASS" : "FAIL"}  ${v.probe.id.padEnd(10)} ${v.probe.what}\n      ${v.observed}`);
     }

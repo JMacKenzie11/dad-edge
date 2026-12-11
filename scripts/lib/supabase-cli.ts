@@ -44,13 +44,22 @@ export function parseCliError(output: string): string {
 /**
  * Arguments for `supabase db query`. Supabase CLI 3.5+ refuses statements
  * that can write when it detects an agent running it, unless given --yes.
- * --yes is passed only when SUPABASE_AGENT_CONFIRM=1 is set for that one
- * command (Jason, 2026-12-11). It skips only the CLI's prompt: the dev
- * check, the production project id and CLAUDE.md's conditions still apply.
+ * --yes is passed only when SUPABASE_AGENT_CONFIRM=1 is set (Jason,
+ * 2026-12-11; docs/failure-modes.md FM-19). Against production it also
+ * needs MIGRATE_PROD_CONFIRM set to the production project id, so a
+ * variable left set for the dev probes can't wave through a production
+ * write. The dev check and CLAUDE.md's conditions still apply.
  */
-export function queryArgs(file: string, env: Record<string, string | undefined> = process.env): string[] {
+export function queryArgs(
+  file: string,
+  env: Record<string, string | undefined> = process.env,
+  linkedRef: string | null = linkedProjectRef(),
+): string[] {
   const args = ["db", "query", "--linked", "-f", file, "-o", "json"];
-  if (env.SUPABASE_AGENT_CONFIRM === "1") args.push("--yes");
+  if (env.SUPABASE_AGENT_CONFIRM !== "1") return args;
+  const isDev = linkedRef !== null && DEV_PROJECT_REFS.includes(linkedRef);
+  const prodConfirmed = linkedRef === PROD_PROJECT_REF && env.MIGRATE_PROD_CONFIRM === PROD_PROJECT_REF;
+  if (isDev || prodConfirmed) args.push("--yes");
   return args;
 }
 

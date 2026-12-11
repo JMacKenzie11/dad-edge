@@ -52,6 +52,7 @@ Multi-community accountability app for the BRAVE MAN framework: daily check-ins,
   **Still Jason's to approve, every time:** a migration that drops, renames or tightens something the live code uses; and any PR that changes these rules or their guards (`CLAUDE.md`, `scripts/db-migrate.ts`, `scripts/lib/target.ts`, `scripts/lib/supabase-cli.ts`, `.github/workflows/`). The /ship and /steward workflows keep their own never-merge rule; this pre-approval is for merges outside them.
 
   A production run needs the CLI linked to production and the production project id typed, or `MIGRATE_PROD_CONFIRM` set only once the four conditions hold (or Jason approved that run in chat). Relink the CLI to dev afterwards.
+- **Supabase CLI 3.5+ asks agents to confirm writes.** Set `SUPABASE_AGENT_CONFIRM=1` on the probe or migrate command to pass `--yes` (FM-19). It works on dev on its own; on production it also needs `MIGRATE_PROD_CONFIRM`, so it never waves a production write through by itself.
 
 ## Commands
 
