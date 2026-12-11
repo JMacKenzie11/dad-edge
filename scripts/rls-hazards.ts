@@ -362,6 +362,14 @@ export const PROBES: Probe[] = [
     sql: "select count(*) from public.push_log where user_id = :alice", control: "select count(*) from public.push_log where user_id = :alice", expect: "some" },
   { id: "PL3", what: "alice can't write the push send log", kind: "write", as: "alice",
     sql: "insert into public.push_log (user_id, kind, outcome) values (:alice, 'test', 'sent')", expect: "refuse" },
+  { id: "PR1", what: "alice can't read the reminder send record, even her own rows", kind: "read", as: "alice",
+    sql: "select count(*) from public.push_reminders_sent where user_id = :alice", control: "select count(*) from public.push_reminders_sent where user_id = :alice", expect: "zero" },
+  { id: "PR2", what: "erin (platform admin) can't read the reminder send record either", kind: "read", as: "erin",
+    sql: "select count(*) from public.push_reminders_sent where user_id = :alice", control: "select count(*) from public.push_reminders_sent where user_id = :alice", expect: "zero" },
+  { id: "PR3", what: "alice can't mark a reminder as sent", kind: "write", as: "alice",
+    sql: "insert into public.push_reminders_sent (user_id, sent_on) values (:alice, current_date + 1)", expect: "refuse" },
+  { id: "PR4", what: "alice can't clear her reminder send record", kind: "write", as: "alice",
+    sql: "delete from public.push_reminders_sent where user_id = :alice", expect: "refuse" },
 ];
 
 // ---------------------------------------------------------------------------
@@ -459,6 +467,10 @@ function fixturesSql(ids: Ids): string {
       ('${ids.alice}', 'https://fcm.googleapis.com/fcm/send/zzprobe-alice', repeat('k', 30), repeat('a', 10), 'Chrome on Mac'),
       ('${ids.alice}', 'https://web.push.apple.com/zzprobe-shared', repeat('k', 30), repeat('a', 10), 'iPhone')$c$;
     execute $c$insert into public.push_log (user_id, kind, outcome, status_code) values ('${ids.alice}', 'test', 'sent', 201)$c$;
+  end if;
+  -- A morning reminder already sent to alice today (once that migration exists).
+  if to_regclass('public.push_reminders_sent') is not null then
+    execute $c$insert into public.push_reminders_sent (user_id, sent_on) values ('${ids.alice}', current_date)$c$;
   end if;
   -- Coaching rows about alice (once the coaching migration exists).
   if to_regclass('public.mission_goal_fit') is not null then

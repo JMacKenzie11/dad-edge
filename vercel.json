@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/daily",
       "schedule": "15 6 * * *"
+    },
+    {
+      "path": "/api/cron/push-reminders",
+      "schedule": "0 * * * *"
     }
   ]
 }

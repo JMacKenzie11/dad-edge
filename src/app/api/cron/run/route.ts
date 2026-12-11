@@ -12,6 +12,7 @@ import { runMarkGoalsForReview } from "@/lib/jobs/mark-goals-for-review";
 import { runHelpContentAutoRegen } from "@/lib/jobs/help-content-auto-regen";
 import { runMissionGoalFit } from "@/lib/jobs/mission-goal-fit";
 import { runCoachingDigest } from "@/lib/jobs/coaching-digest";
+import { runPushReminders } from "@/lib/jobs/push-reminders";
 import { auditLog } from "@/lib/audit";
 
 export const runtime = "nodejs";
@@ -83,6 +84,12 @@ export async function POST(req: NextRequest) {
     case "help-content-auto-regen":
       result = await runHelpContentAutoRegen();
       break;
+    // No force here: a manual run reaches only members for whom it's between
+    // 8 and 11:59 AM and who haven't had today's reminder, so it catches up a
+    // missed or cut-short run but never pushes everyone at once.
+    case "push-reminders":
+      result = await runPushReminders(now);
+      break;
     default:
       return NextResponse.json(
         {
@@ -98,6 +105,7 @@ export async function POST(req: NextRequest) {
             "goal-midpoint-check",
             "mark-goals-for-review",
             "help-content-auto-regen",
+            "push-reminders",
           ],
         },
         { status: 400 },

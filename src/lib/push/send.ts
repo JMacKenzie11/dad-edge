@@ -21,7 +21,7 @@ import { isPushServiceEndpoint } from "./endpoint";
  * DECISIONS.md "Installable app and push notifications".
  */
 
-export type PushKind = "test";
+export type PushKind = "test" | "plan_week" | "open_missions" | "plan_week_open_missions";
 
 export type PushMessage = {
   title: string;
@@ -145,4 +145,21 @@ export async function sendPush(
     await svc.from("push_log").insert({ user_id: userId, kind, outcome, status_code: status });
   }
   return tally;
+}
+
+/** Every member with at least one device turned on, for the reminder job. */
+export async function usersWithPushDevices(): Promise<string[]> {
+  const svc = createSupabaseServiceClient();
+  const ids = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await svc
+      .from("push_subscriptions")
+      .select("id, user_id")
+      .order("id")
+      .range(from, from + 999);
+    if (error) throw new Error(`push: couldn't list devices: ${error.message}`);
+    for (const r of (data ?? []) as { user_id: string }[]) ids.add(r.user_id);
+    if ((data ?? []).length < 1000) break;
+  }
+  return [...ids];
 }
