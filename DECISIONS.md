@@ -353,7 +353,7 @@ Built from the AiMS-HQ write-up of how they made their app installable with noti
 - **No launch screen and no scheduled push.** Both were optional in the write-up. The window shows the black background colour while `/today` loads.
 - **A shared device moves to whoever turns notifications on there, and signing out unsubscribes it.** A shared family computer must never show one man's notifications to another. Every sign-out button goes through `SignOutForm`, which unsubscribes the browser before asking the server anything; a source guard fails a bare `/logout` form. Sessions also end without that button (expiry, signing out elsewhere), so the signed-in shell unsubscribes a browser whose device the server doesn't hold for the person signed in now.
 - **Platform admins can't read anyone's devices.** They can read `push_log` (outcomes only, never message text) to see whether sends work.
-- **Endpoints are untrusted input.** The browser hands us a URL and the server calls it, so only the browsers' own push services are accepted, when saving and before every send.
+- **Endpoints are untrusted input.** The browser hands us a URL and the server calls it, so only the browsers' own push services are accepted, when saving and before every send. The write-up's list was out of date: current Chrome subscribes on `jmt17.google.com`, not `fcm.googleapis.com`, which a browser check against dev caught before release. Google's numbered `jmtNN.google.com` hosts are accepted; other google.com hosts aren't.
 - **Separate VAPID key pairs for dev and production.** Production's pair is in Vercel (Production and Preview); dev's is in `.env.local`. Neither ever changes once devices use it.
 ## Production deploys without per-run approval (2026-12-11)
 
