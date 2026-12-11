@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { hasVisibleCourses } from "@/lib/resources/queries";
+import { SignOutForm } from "@/components/pwa/sign-out-form";
 
 function fmtDate(iso: string | null): string {
   if (!iso) return "Not set";
@@ -241,14 +242,14 @@ export default async function MePage() {
         </div>
       </section>
 
-      <form action="/logout" method="post">
+      <SignOutForm>
         <button
           type="submit"
           className="w-full h-11 rounded-md font-heading text-xs tracking-widest border border-[color:var(--color-border)] text-[color:var(--color-text-muted)]"
         >
           SIGN OUT
         </button>
-      </form>
+      </SignOutForm>
     </div>
   );
 }

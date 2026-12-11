@@ -175,3 +175,21 @@ describe("coaching judgments stay with leaders", () => {
     expect(multiUserReads([fake])).toEqual(["src/x.ts:1"]);
   });
 });
+
+describe("installable app and push notifications", () => {
+  it("every sign-out goes through SignOutForm, which forgets this device's notifications first", () => {
+    // A bare /logout form signs out but leaves the browser subscribed, so a
+    // shared computer would show his notifications to the next person.
+    // DECISIONS.md "Installable app and push notifications".
+    const offenders = srcFiles
+      .filter((f) => f.rel !== "src/components/pwa/sign-out-form.tsx")
+      .filter((f) => /action=\{?["']\/logout["']/.test(f.text))
+      .map((f) => f.rel);
+    expect(offenders).toEqual([]);
+  });
+
+  it("only the profile push actions and the sender touch push devices", () => {
+    const touching = srcFiles.filter((f) => /from\(\s*["']push_subscriptions["']\s*\)/.test(f.text)).map((f) => f.rel).sort();
+    expect(touching).toEqual(["src/app/(app)/me/profile/push-actions.ts", "src/lib/push/send.ts"]);
+  });
+});

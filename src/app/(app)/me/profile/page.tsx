@@ -3,6 +3,8 @@ import { requireAccess } from "@/lib/session";
 import { EditProfileForm } from "./edit-form";
 import { myBilling } from "@/lib/billing/member";
 import { openBillingPortal } from "@/lib/billing/portal";
+import { InstallCard } from "./install-card";
+import { NotificationsCard } from "./notifications-card";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +48,9 @@ export default async function EditProfilePage({
         defaultPhone={user.phone ?? ""}
         existingAvatarUrl={user.avatar_url ?? ""}
       />
+
+      <InstallCard />
+      <NotificationsCard />
 
       {billing.hasStripe ? (
         <form

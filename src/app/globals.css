@@ -48,6 +48,20 @@ html, body {
 
 body {
   min-height: 100vh;
+  /* Installed app on a notched phone (viewport-fit=cover in layout.tsx):
+     keep content clear of the notch in landscape. env() is 0 everywhere
+     else, so browsers without a notch see no change. */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* Sticky headers sit under the see-through status bar in the installed
+   iPhone app; the fixed bottom nav sits above the home bar. */
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 .font-heading {

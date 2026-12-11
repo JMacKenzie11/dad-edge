@@ -335,6 +335,26 @@ Jason wants paid sign-up to run itself: link a Stripe product to a community, an
 - **A failed welcome email never undoes a payment.** The membership stands and the failure is listed on `/admin/billing` for an admin to resend the invite. Found in the test-mode run: when the invite failed, the handler stopped, and Stripe's retry then found a finished membership and never sent it, so a man would have paid and never got his set-password link.
 - **Every Stripe notification is recorded once** (`stripe_events`, keyed by Stripe's event id), so a retried delivery can't send a second invite. The webhook re-reads the subscription from Stripe rather than trusting the order notifications arrive in.
 
+## Agents confirm Supabase CLI writes with SUPABASE_AGENT_CONFIRM (2026-12-11)
+
+Supabase CLI 3.5 refuses statements that can write when an agent runs it, unless given `--yes`, and says to ask the user first. Jason chose an opt-in over running the probes and migrations himself.
+
+- **`--yes` only with `SUPABASE_AGENT_CONFIRM=1`**, never by default, so the CLI's question still stops any write nobody meant.
+- **On production it also needs `MIGRATE_PROD_CONFIRM`.** A code review pointed out that a variable set once in a shell for the dev probes would otherwise skip the CLI's prompt on a production migration too. Production keeps both of its checks: the typed or confirmed project id, and CLAUDE.md's conditions.
+- **The same CLI cuts error messages at about 1,000 characters**, which broke the probes' report; see FM-19.
+
+## Installable app and push notifications (2026-12-11)
+
+Built from the AiMS-HQ write-up of how they made their app installable with notifications switched on from the profile. Where this app differs:
+
+- **The manifest `id` is `/today`, not the bare origin.** The manifest shipped without an `id`, so browsers have been using `start_url` (`/today`) as the app's identity. A different `id` would turn every existing home-screen install into a different app. `start_url` stays `/today`: a signed-out member opening the app already goes to sign-in from there, so the write-up's `?source=app` marker has nothing to do here.
+- **The service worker does notifications only: no fetch handler, no cache.** Safari runs the worker in the page's process, and a worker that answers page loads can take pages down with it. Every page is a man's private data, so nothing is kept on the device. A test fails if a fetch handler or cache call appears in `public/sw.js`.
+- **Only the test notification is sent for now.** Automatic emails are paused (2026-12-02), and push for the same reminders is a product call, not a side effect of building the plumbing. The bell's kinds can each be sent with `sendPush` once Jason picks which ones.
+- **No launch screen and no scheduled push.** Both were optional in the write-up. The window shows the black background colour while `/today` loads.
+- **A shared device moves to whoever turns notifications on there, and signing out unsubscribes it.** A shared family computer must never show one man's notifications to another. Every sign-out button goes through `SignOutForm`, which unsubscribes the browser before asking the server anything; a source guard fails a bare `/logout` form. Sessions also end without that button (expiry, signing out elsewhere), so the signed-in shell unsubscribes a browser whose device the server doesn't hold for the person signed in now.
+- **Platform admins can't read anyone's devices.** They can read `push_log` (outcomes only, never message text) to see whether sends work.
+- **Endpoints are untrusted input.** The browser hands us a URL and the server calls it, so only the browsers' own push services are accepted, when saving and before every send. The write-up's list was out of date: current Chrome subscribes on `jmt17.google.com`, not `fcm.googleapis.com`, which a browser check against dev caught before release. Google's numbered `jmtNN.google.com` hosts are accepted on their `/fcm/send/` path only; other google.com hosts and paths aren't.
+- **Separate VAPID key pairs for dev and production.** Production's pair is in Vercel (Production and Preview); dev's is in `.env.local`. Neither ever changes once devices use it.
 ## Production deploys without per-run approval (2026-12-11)
 
 Jason, in chat: "You have approval to merge when CI is green and deploy any production databases. Make that a rule." And: "I want you to run a code review every time and fix the errors before you do a production deploy." Until then every production migration run was his to approve, every time (FM-5).

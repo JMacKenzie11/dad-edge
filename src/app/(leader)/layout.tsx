@@ -5,6 +5,7 @@ import { AdminNav } from "@/components/shell/admin-nav";
 import { CommunityPicker } from "@/components/ui/community-picker";
 import { HelpWidget } from "@/components/help/help-widget";
 import { CurrentHelpViewProvider } from "@/components/help/current-view-context";
+import { SignOutForm } from "@/components/pwa/sign-out-form";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,7 @@ export default async function LeaderLayout({ children }: { children: React.React
   return (
     <CurrentHelpViewProvider>
     <div className="min-h-screen">
-      <header className="sticky top-0 z-10 bg-[color:var(--color-bg)]/95 backdrop-blur border-b border-[color:var(--color-border)]">
+      <header className="safe-top sticky top-0 z-10 bg-[color:var(--color-bg)]/95 backdrop-blur border-b border-[color:var(--color-border)]">
         <div className="mx-auto max-w-6xl h-14 px-4 flex items-center justify-between">
           <Link href="/leader" className="flex items-center gap-2">
             <Image src="/brand/mark-white.png" alt="" width={24} height={24} />
@@ -28,14 +29,14 @@ export default async function LeaderLayout({ children }: { children: React.React
               MEMBER VIEW
             </Link>
             <span className="text-[color:var(--color-text-muted)] hidden md:inline">{user.email}</span>
-            <form action="/logout" method="post">
+            <SignOutForm>
               <button
                 type="submit"
                 className="font-heading tracking-widest text-[color:var(--color-text-muted)] hover:text-[color:var(--color-text)]"
               >
                 SIGN OUT
               </button>
-            </form>
+            </SignOutForm>
           </div>
         </div>
       </header>

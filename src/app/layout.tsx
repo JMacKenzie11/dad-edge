@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { fontHeading, fontBody } from "@/lib/fonts";
 import "./globals.css";
+import { OpenFromNotification } from "@/components/pwa/open-from-notification";
 
 export const metadata: Metadata = {
   // "Dad Edge OS" everywhere the user-facing brand shows up. iOS
@@ -31,6 +32,9 @@ export const viewport: Viewport = {
   // toolbar and iOS standalone launch splash stay black instead of
   // flashing white before the app paints.
   themeColor: "#000000",
+  // Lets the installed app draw under the notch and home bar; globals.css
+  // pads the body, sticky headers and bottom nav with env(safe-area-inset-*).
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -39,6 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <div className="brand-texture" aria-hidden />
         <div className="relative z-10">{children}</div>
+        <OpenFromNotification />
       </body>
     </html>
   );

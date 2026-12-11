@@ -20,7 +20,7 @@ export function AppHeader({
   unreadMessageThreads: number;
 }) {
   return (
-    <header className="sticky top-0 z-10 border-b border-[color:var(--color-border)] bg-[color:var(--color-bg)]/95 backdrop-blur">
+    <header className="safe-top sticky top-0 z-10 border-b border-[color:var(--color-border)] bg-[color:var(--color-bg)]/95 backdrop-blur">
       {/* Blueprint texture layer — brand §9.4: shell surfaces only, low opacity */}
       <div
         aria-hidden

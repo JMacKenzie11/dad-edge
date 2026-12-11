@@ -41,11 +41,33 @@ export function parseCliError(output: string): string {
   return plain ? plain[1] : output.trim();
 }
 
+/**
+ * Arguments for `supabase db query`. Supabase CLI 3.5+ refuses statements
+ * that can write when it detects an agent running it, unless given --yes.
+ * --yes is passed only when SUPABASE_AGENT_CONFIRM=1 is set (Jason,
+ * 2026-12-11; docs/failure-modes.md FM-19). Against production it also
+ * needs MIGRATE_PROD_CONFIRM set to the production project id, so a
+ * variable left set for the dev probes can't wave through a production
+ * write. The dev check and CLAUDE.md's conditions still apply.
+ */
+export function queryArgs(
+  file: string,
+  env: Record<string, string | undefined> = process.env,
+  linkedRef: string | null = linkedProjectRef(),
+): string[] {
+  const args = ["db", "query", "--linked", "-f", file, "-o", "json"];
+  if (env.SUPABASE_AGENT_CONFIRM !== "1") return args;
+  const isDev = linkedRef !== null && DEV_PROJECT_REFS.includes(linkedRef);
+  const prodConfirmed = linkedRef === PROD_PROJECT_REF && env.MIGRATE_PROD_CONFIRM === PROD_PROJECT_REF;
+  if (isDev || prodConfirmed) args.push("--yes");
+  return args;
+}
+
 export function runLinkedSql(sql: string): SqlResult {
   const dir = mkdtempSync(join(tmpdir(), "sbq-"));
   const file = join(dir, "q.sql");
   writeFileSync(file, sql);
-  const res = spawnSync("supabase", ["db", "query", "--linked", "-f", file, "-o", "json"], {
+  const res = spawnSync("supabase", queryArgs(file), {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   });
