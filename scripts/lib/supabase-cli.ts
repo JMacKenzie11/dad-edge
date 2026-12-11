@@ -41,11 +41,24 @@ export function parseCliError(output: string): string {
   return plain ? plain[1] : output.trim();
 }
 
+/**
+ * Arguments for `supabase db query`. Supabase CLI 3.5+ refuses statements
+ * that can write when it detects an agent running it, unless given --yes.
+ * --yes is passed only when SUPABASE_AGENT_CONFIRM=1 is set for that one
+ * command (Jason, 2026-12-11). It skips only the CLI's prompt: the dev
+ * check, the production project id and CLAUDE.md's conditions still apply.
+ */
+export function queryArgs(file: string, env: Record<string, string | undefined> = process.env): string[] {
+  const args = ["db", "query", "--linked", "-f", file, "-o", "json"];
+  if (env.SUPABASE_AGENT_CONFIRM === "1") args.push("--yes");
+  return args;
+}
+
 export function runLinkedSql(sql: string): SqlResult {
   const dir = mkdtempSync(join(tmpdir(), "sbq-"));
   const file = join(dir, "q.sql");
   writeFileSync(file, sql);
-  const res = spawnSync("supabase", ["db", "query", "--linked", "-f", file, "-o", "json"], {
+  const res = spawnSync("supabase", queryArgs(file), {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   });

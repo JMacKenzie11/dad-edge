@@ -24,7 +24,7 @@ npm run db:migrate -- --target dev --dry-run   # list what's pending, apply noth
 npm run db:migrate -- --target dev             # apply it to the dev database
 ```
 
-Production runs are pre-approved once a PR has had a code review and a green CI run, and destructive migrations still need Jason's approval; see `CLAUDE.md`, Migrations. Don't use `supabase db push`: these databases were migrated by hand before the ledger existed, so `db push` would try to rerun everything (`docs/failure-modes.md`, FM-5).
+Production runs are pre-approved once a PR has had a code review and a green CI run, and destructive migrations still need Jason's approval; see `CLAUDE.md`, Migrations. Supabase CLI 3.5+ asks for `--yes` before any write when an agent runs it; agents set `SUPABASE_AGENT_CONFIRM=1` on the command to pass it (`docs/failure-modes.md`, FM-19). Don't use `supabase db push`: these databases were migrated by hand before the ledger existed, so `db push` would try to rerun everything (`docs/failure-modes.md`, FM-5).
 
 ## Repository layout
 

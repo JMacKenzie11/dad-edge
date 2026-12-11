@@ -378,7 +378,7 @@ Migrations live in `supabase/migrations/`. Schema highlights below.
 - **`push_subscriptions`**: one row per device with notifications on. `user_id → users(id)`, `endpoint` (unique, https, at most 1,000 characters), `p256dh`, `auth`, `device_label` ("iPhone", "Chrome on Mac"), `created_at`, `last_success_at`, `failure_count`.
 - **RLS:** a member reads and deletes his own rows only; nobody else, platform admins included. No insert or update policy: rows arrive only through `save_push_subscription(endpoint, p256dh, auth, device_label)` (security definer), which always saves for `auth.uid()` and moves a device already saved for someone else to the caller.
 - **`push_log`**: one row per send attempt (`user_id`, `kind`, `outcome` sent/gone/failed/refused, `status_code`, `created_at`), never the message text. Platform admins read it; only the server writes it.
-- Probes `PS1`-`PS10`, `PL1`-`PL3` in `scripts/rls-hazards.ts`.
+- Probes `PS1`-`PS13`, `PL1`-`PL3` in `scripts/rls-hazards.ts`.
 
 ### Weekly summaries (migration `20260825000001`)
 - **`weekly_summaries`** — PK `(user_id, week_start)`, `body jsonb` (shape `{ highlight, what_worked, opportunity }`), `model text`, `generated_at`.

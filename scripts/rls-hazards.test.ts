@@ -38,6 +38,14 @@ describe("buildSql", () => {
     expect(sql).not.toMatch(/^\s*commit\s*;/im);
   });
 
+  it("a slice still runs every probe, but reports only its own results (FM-19)", () => {
+    const sliced = buildSql(PROBES, newIds(), undefined, { from: 13, to: 24 });
+    for (const p of PROBES) expect(sliced).toContain(`-- ${p.id}: `);
+    expect(sliced).toMatch(/with ordinality t\(e, i\) where i between 13 and 24/);
+    expect(sliced).toMatch(/raise exception 'PROBE_RESULTS:%'/);
+    expect(sliced.trim().endsWith("rollback;")).toBe(true);
+  });
+
   it("applies a pending migration inside that transaction, before the probes", () => {
     expect(sql.indexOf("create policy x")).toBeGreaterThan(sql.indexOf("begin;"));
     expect(sql.indexOf("create policy x")).toBeLessThan(sql.indexOf("do $probe$"));

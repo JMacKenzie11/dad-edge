@@ -336,16 +336,25 @@ export const PROBES: Probe[] = [
     sql: "insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values (:alice, 'https://fcm.googleapis.com/fcm/send/zzprobe-direct', repeat('k', 30), repeat('a', 10))", expect: "refuse" },
   { id: "PS6", what: "alice can't hand her push device to bob", kind: "write", as: "alice",
     sql: "update public.push_subscriptions set user_id = :bob where user_id = :alice", expect: "refuse" },
-  { id: "PS7", what: "saving a device through the function saves it for alice", kind: "read", as: "alice",
-    sql: "select count(*) from (select public.save_push_subscription('https://fcm.googleapis.com/fcm/send/zzprobe-new', repeat('k', 30), repeat('a', 10), 'Chrome on Mac') as id) x join public.push_subscriptions s on s.id = x.id where s.user_id = :alice",
-    control: "select 1", expect: "some" },
-  { id: "PS8", what: "bob turning on a shared device takes it over from alice", kind: "read", as: "bob",
-    sql: "select count(*) from (select public.save_push_subscription('https://web.push.apple.com/zzprobe-shared', repeat('k', 30), repeat('a', 10), 'iPhone') as id) x join public.push_subscriptions s on s.id = x.id where s.user_id = :bob",
-    control: "select 1", expect: "some" },
-  { id: "PS9", what: "a signed-out caller can't save a device", kind: "write", as: "alice", role: "owner",
+  // Saving and checking who owns the row are separate probes: a statement
+  // can't see rows inserted by a function it calls.
+  { id: "PS7", what: "alice can save a device through the function", kind: "write", as: "alice",
+    sql: "select public.save_push_subscription('https://fcm.googleapis.com/fcm/send/zzprobe-new', repeat('k', 30), repeat('a', 10), 'Chrome on Mac')", expect: "allow" },
+  { id: "PS8", what: "the device alice saved is hers", kind: "read", as: "alice",
+    sql: "select count(*) from public.push_subscriptions where endpoint = 'https://fcm.googleapis.com/fcm/send/zzprobe-new' and user_id = :alice",
+    control: "select count(*) from public.push_subscriptions where endpoint = 'https://fcm.googleapis.com/fcm/send/zzprobe-new' and user_id = :alice", expect: "some" },
+  { id: "PS9", what: "bob can turn on a shared device alice had", kind: "write", as: "bob",
+    sql: "select public.save_push_subscription('https://web.push.apple.com/zzprobe-shared', repeat('k', 30), repeat('a', 10), 'iPhone')", expect: "allow" },
+  { id: "PS10", what: "the shared device is now bob's", kind: "read", as: "bob",
+    sql: "select count(*) from public.push_subscriptions where endpoint = 'https://web.push.apple.com/zzprobe-shared' and user_id = :bob",
+    control: "select count(*) from public.push_subscriptions where endpoint = 'https://web.push.apple.com/zzprobe-shared'", expect: "some" },
+  { id: "PS11", what: "alice no longer sees the shared device", kind: "read", as: "alice",
+    sql: "select count(*) from public.push_subscriptions where endpoint = 'https://web.push.apple.com/zzprobe-shared'",
+    control: "select count(*) from public.push_subscriptions where endpoint = 'https://web.push.apple.com/zzprobe-shared'", expect: "zero" },
+  { id: "PS12", what: "a signed-out caller can't save a device", kind: "write", as: "alice", role: "owner",
     // Earlier probes' claims are transaction-local and still set; clear them first.
     sql: "select public.save_push_subscription('https://fcm.googleapis.com/fcm/send/zzprobe-anon', repeat('k', 30), repeat('a', 10)) from (select set_config('request.jwt.claims', '{}', true)) z", expect: "refuse", detail: /not signed in/ },
-  { id: "PS10", what: "alice can delete her own push device", kind: "write", as: "alice",
+  { id: "PS13", what: "alice can delete her own push device", kind: "write", as: "alice",
     sql: "delete from public.push_subscriptions where user_id = :alice and endpoint = 'https://fcm.googleapis.com/fcm/send/zzprobe-alice'", expect: "allow" },
   { id: "PL1", what: "alice can't read the push send log, even her own rows", kind: "read", as: "alice",
     sql: "select count(*) from public.push_log where user_id = :alice", control: "select count(*) from public.push_log where user_id = :alice", expect: "zero" },
@@ -524,7 +533,20 @@ function probeSql(p: Probe, ids: Ids): string {
   end;`;
 }
 
-export function buildSql(probes: Probe[], ids: Ids, pendingSql?: string): string {
+/**
+ * Which results one run reports. Supabase CLI 3.x cuts a database error
+ * message off at about 1,000 characters, and the results travel in the
+ * error that aborts the transaction, so a run reports only a slice
+ * (1-based, inclusive). Every run still executes every probe in order, so
+ * a probe sees the same state whichever slice reports it.
+ */
+export type Slice = { from: number; to: number };
+
+export function buildSql(probes: Probe[], ids: Ids, pendingSql?: string, slice?: Slice): string {
+  const report = slice
+    ? `(select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', e->>'id', 'outcome', e->>'outcome', 'n', e->'n', 'control', e->'control', 'rows', e->'rows', 'err', left(e->>'err', 90), 'detail', left(e->>'detail', 60))) order by i), '[]'::jsonb)
+       from jsonb_array_elements(res) with ordinality t(e, i) where i between ${slice.from} and ${slice.to})`
+    : "res";
   return `begin;
 ${pendingSql ? `-- pending migration, applied inside the rolled-back transaction\n${pendingSql}\n` : ""}
 do $probe$
@@ -540,7 +562,7 @@ ${probes.map((p) => probeSql(p, ids)).join("\n")}
 
   -- Report by raising: the error aborts the transaction, so nothing above
   -- survives, whatever happened.
-  raise exception 'PROBE_RESULTS:%', replace(encode(convert_to(res::text, 'utf8'), 'base64'), E'\\n', '');
+  raise exception 'PROBE_RESULTS:%', replace(encode(convert_to(${report}::text, 'utf8'), 'base64'), E'\\n', '');
 end
 $probe$;
 rollback;
@@ -615,12 +637,30 @@ function main(): void {
     process.exit(2);
   }
 
-  const ids = newIds();
-  const res = runLinkedSql(buildSql(PROBES, ids, pendingSql));
-  const observations = res.ok ? null : parseResults(res.message);
-  if (!observations) {
-    console.error(`[rls:hazards] the probe run didn't report results. Database said:\n${res.ok ? "(no error, which means the transaction didn't abort; check the SQL)" : res.message}`);
-    process.exit(1);
+  // One run per slice of results (see Slice); each run is its own
+  // rolled-back transaction with fresh fixtures.
+  const observations: Observation[] = [];
+  let size = 12;
+  for (let from = 1; from <= PROBES.length; ) {
+    const slice = { from, to: Math.min(from + size - 1, PROBES.length) };
+    const res = runLinkedSql(buildSql(PROBES, newIds(), pendingSql, slice));
+    let got: Observation[] | null = null;
+    try {
+      got = res.ok ? null : parseResults(res.message);
+    } catch {
+      got = null; // cut off by the CLI: report fewer per run
+    }
+    const complete = got !== null && got.length === slice.to - slice.from + 1;
+    if (!complete) {
+      if (size > 1 && !res.ok && /PROBE_RESULTS:/.test(res.message)) {
+        size = Math.max(1, Math.floor(size / 2));
+        continue;
+      }
+      console.error(`[rls:hazards] the probe run didn't report results for probes ${slice.from}-${slice.to}. Database said:\n${res.ok ? "(no error, which means the transaction didn't abort; check the SQL)" : res.message}`);
+      process.exit(1);
+    }
+    observations.push(...got!);
+    from = slice.to + 1;
   }
 
   const verdicts = PROBES.map((p) => judge(p, observations.find((o) => o.id === p.id)));
