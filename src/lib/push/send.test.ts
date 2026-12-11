@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { deliverOne, type Device, type Transport } from "./send";
+import { deliverOne, MAX_FAILURES, rowAction, type Device, type Transport } from "./send";
 
 const device: Device = {
   id: "d1",
@@ -50,5 +50,21 @@ describe("deliverOne", () => {
     const bad = { ...device, endpoint: "https://169.254.169.254/latest/meta-data" };
     expect(await deliverOne(bad, "{}", t)).toEqual({ outcome: "refused", status: null });
     expect(t).not.toHaveBeenCalled();
+  });
+});
+
+describe("rowAction", () => {
+  it("a send that worked keeps the device and resets its failures", () => {
+    expect(rowAction("sent", 3)).toBe("touch");
+  });
+  it("a device that's gone, or isn't a push service, is deleted", () => {
+    expect(rowAction("gone", 0)).toBe("delete");
+    expect(rowAction("refused", 0)).toBe("delete");
+  });
+  it("a failure counts, and the fifth in a row deletes the device", () => {
+    expect(rowAction("failed", 0)).toBe("count");
+    expect(rowAction("failed", MAX_FAILURES - 2)).toBe("count");
+    expect(rowAction("failed", MAX_FAILURES - 1)).toBe("delete");
+    expect(MAX_FAILURES).toBe(5);
   });
 });

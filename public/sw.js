@@ -69,11 +69,14 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const path = appPath(event.notification.data && event.notification.data.url) || HOME;
   const target = new URL(path, self.location.origin).href;
-  pendingOpen = { url: target, at: Date.now() };
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       const open = windows.find((w) => new URL(w.url).origin === self.location.origin);
-      if (!open) return self.clients.openWindow(target);
+      if (!open) {
+        // Only a cold start needs the address kept for its first page.
+        pendingOpen = { url: target, at: Date.now() };
+        return self.clients.openWindow(target);
+      }
       open.postMessage({ type: "app-open", url: target });
       return open.focus().catch(() => {});
     }),

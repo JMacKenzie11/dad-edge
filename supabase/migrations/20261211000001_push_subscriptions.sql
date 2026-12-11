@@ -88,7 +88,9 @@ create table if not exists public.push_log (
   user_id     uuid not null references public.users(id) on delete cascade,
   -- 'test' today; more kinds as notifications are added.
   kind        text not null,
-  -- 'sent' | 'gone' (404/410, row deleted) | 'failed' | 'refused' (not a push service)
+  -- 'requested' (a test was asked for; written before sending, for the rate
+  -- limit) | 'sent' | 'gone' (404/410, row deleted) | 'failed' | 'refused'
+  -- (not a push service)
   outcome     text not null,
   status_code integer,
   created_at  timestamptz not null default now()

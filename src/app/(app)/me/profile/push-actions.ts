@@ -77,17 +77,21 @@ export async function removeSubscription(endpoint: string): Promise<PushResult> 
  */
 export async function subscriptionState(
   endpoint: string | null,
-): Promise<{ on: boolean; devices: PushDevice[] }> {
+): Promise<{ on: boolean; checked: boolean; devices: PushDevice[] }> {
   const { supabase, user } = await signedIn();
-  if (!user) return { on: false, devices: [] };
-  const { data } = await supabase
+  if (!user) return { on: false, checked: false, devices: [] };
+  const { data, error } = await supabase
     .from("push_subscriptions")
     .select("endpoint, device_label, created_at")
     .eq("user_id", user.id)
     .order("created_at", { ascending: true });
+  // checked: false when the answer is unknown, so callers never unsubscribe
+  // a device over a failed read.
+  if (error) return { on: false, checked: false, devices: [] };
   const rows = (data ?? []) as { endpoint: string; device_label: string | null; created_at: string }[];
   return {
     on: endpoint !== null && rows.some((r) => r.endpoint === endpoint),
+    checked: true,
     devices: rows.map((r) => ({ label: r.device_label ?? "Device", since: r.created_at })),
   };
 }
@@ -108,6 +112,9 @@ export async function sendTest(): Promise<PushResult> {
   if (last && Date.now() - new Date((last as { created_at: string }).created_at).getTime() < TEST_GAP_MS) {
     return { ok: false, error: "A test just went out. Give it 20 seconds before sending another." };
   }
+  // Mark the attempt before sending, so a second press during a slow send
+  // sees it and waits.
+  await svc.from("push_log").insert({ user_id: user.id, kind: "test", outcome: "requested" });
   try {
     const tally = await sendPush(user.id, "test", {
       title: "Notifications are on",
@@ -121,7 +128,9 @@ export async function sendTest(): Promise<PushResult> {
     }
     return { ok: false, error: "The test didn't reach your device. Turn notifications off and on again, then retry." };
   } catch (err) {
-    console.error("[push] test send failed: %s", err instanceof Error ? err.message : String(err));
-    return { ok: false, error: "Notifications aren't set up on the server yet." };
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("[push] test send failed: %s", message);
+    if (message.includes("VAPID")) return { ok: false, error: "Notifications aren't set up on the server yet." };
+    return { ok: false, error: "Couldn't send the test. Try again in a minute." };
   }
 }

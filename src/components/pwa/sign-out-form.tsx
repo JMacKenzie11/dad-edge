@@ -17,7 +17,6 @@ export function SignOutForm({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLFormElement>(null);
-  const leaving = useRef(false);
   return (
     <form
       ref={ref}
@@ -25,9 +24,10 @@ export function SignOutForm({
       method="post"
       className={className}
       onSubmit={(e) => {
-        if (leaving.current) return; // the second, real submit
+        // form.submit() below doesn't fire this handler again, so every
+        // press forgets the device first, including after Back restores
+        // the page from the cache.
         e.preventDefault();
-        leaving.current = true;
         void forgetThisDevice().finally(() => ref.current?.submit());
       }}
     >

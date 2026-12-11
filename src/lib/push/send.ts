@@ -11,6 +11,11 @@ import { isPushServiceEndpoint } from "./endpoint";
  *   accepted          → last_success_at = now, failure_count = 0
  *   404 or 410        → the device unsubscribed: delete the row
  *   timeout or 5xx    → try once more, then failure_count + 1
+ *   any other failure → failure_count + 1
+ *   5 failures in a row → delete the row (a device that never takes a send,
+ *                       e.g. saved under a key we no longer use). Not on
+ *                       401/403 alone: a bad server key gives those too, and
+ *                       that must not wipe every member's devices.
  *   not a push service→ no request at all, delete the row
  *
  * DECISIONS.md "Installable app and push notifications".
@@ -37,6 +42,8 @@ export type Outcome = "sent" | "gone" | "failed" | "refused";
 export type Transport = (device: Device, payload: string) => Promise<number>;
 
 const TTL_SECONDS = 12 * 60 * 60;
+/** Consecutive failed sends after which a device is deleted. */
+export const MAX_FAILURES = 5;
 const TIMEOUT_MS = 10_000;
 
 function vapid() {
@@ -95,6 +102,13 @@ export async function deliverOne(
   return { outcome: "failed", status };
 }
 
+/** What to do with a device's row after a send. */
+export function rowAction(outcome: Outcome, failureCount: number): "touch" | "delete" | "count" {
+  if (outcome === "sent") return "touch";
+  if (outcome === "gone" || outcome === "refused") return "delete";
+  return failureCount + 1 >= MAX_FAILURES ? "delete" : "count";
+}
+
 export async function sendPush(
   userId: string,
   kind: PushKind,
@@ -114,12 +128,13 @@ export async function sendPush(
   for (const row of (data ?? []) as (Device & { failure_count: number })[]) {
     const { outcome, status } = await deliverOne(row, payload, transport);
     tally[outcome] += 1;
-    if (outcome === "sent") {
+    const action = rowAction(outcome, row.failure_count);
+    if (action === "touch") {
       await svc
         .from("push_subscriptions")
         .update({ last_success_at: new Date().toISOString(), failure_count: 0 })
         .eq("id", row.id);
-    } else if (outcome === "gone" || outcome === "refused") {
+    } else if (action === "delete") {
       await svc.from("push_subscriptions").delete().eq("id", row.id);
     } else {
       await svc
