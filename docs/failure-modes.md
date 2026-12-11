@@ -32,7 +32,7 @@ One short entry per incident: what happened, why the gates missed it, and the ru
 
 - **What happened:** migrations were applied by hand, so neither database records which ran. The README's `supabase db push` would have tried to rerun all 64 migrations against whatever project was linked.
 - **Why the gates missed it:** nothing ever ran the documented command.
-- **What it produced:** `npm run db:migrate` with a ledger in `supabase_migrations.schema_migrations`, `--dry-run`, and `--baseline` to record what was applied by hand; the README now points there; production runs are approved every time (CLAUDE.md, Migrations).
+- **What it produced:** `npm run db:migrate` with a ledger in `supabase_migrations.schema_migrations`, `--dry-run`, and `--baseline` to record what was applied by hand; the README now points there; production runs needed Jason's approval every time until 2026-12-11, and are now pre-approved behind a code review and green CI, with destructive migrations still his to approve (CLAUDE.md, Migrations).
 
 ## FM-6: Members could open message threads across communities
 

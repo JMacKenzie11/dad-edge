@@ -41,7 +41,17 @@ Multi-community accountability app for the BRAVE MAN framework: daily check-ins,
 
 - **Migrations reach a database only through `npm run db:migrate`,** never raw SQL, the SQL editor, or `supabase db push`. It keeps a ledger and applies only what's missing, each file in its own transaction.
 - Dev first: `npm run db:migrate -- --target dev --dry-run`, then without `--dry-run`. Check the permission probes with `--pending` before that.
-- **Production migrations and merges are pre-approved, behind a code review (Jason, 2026-12-11).** Once a PR's CI run is green, Claude may run its migrations against production and merge it without asking each time. Before any production deploy (a production migration, a merge to `main`, or a Vercel production redeploy), run a code review of the change, fix what it finds, and list the findings and fixes in the PR description. Order: review and fixes, CI green, dev migration and probes, production dry run, production migration, merge. A production run still needs the CLI linked to production and the production project id typed (or `MIGRATE_PROD_CONFIRM`). Relink the CLI to dev afterwards.
+- **Production migrations and merges are pre-approved, behind a code review (Jason, 2026-12-11; DECISIONS.md "Production deploys without per-run approval").** Claude may run a PR's migrations against production and merge it without asking each time, once all of these hold:
+  1. A code review of the PR has run, its findings are fixed or answered, and the PR description lists them.
+  2. CI is green on the PR's latest commit, and the PR description links that run (the three lines above).
+  3. Its migrations ran on dev first, with `rls:hazards` green when they touch permissions.
+  4. A production dry run lists exactly the PR's own migrations.
+
+  Order: review and fixes, CI green, dev migration and probes, production dry run, production migration, merge. A production migration must work with the code already live (add, don't drop or rename), because it runs before the merge deploys the new code. If the merge then can't go through, say so straight away.
+
+  **Still Jason's to approve, every time:** a migration that drops, renames or tightens something the live code uses; and any PR that changes these rules or their guards (`CLAUDE.md`, `scripts/db-migrate.ts`, `scripts/lib/target.ts`, `scripts/lib/supabase-cli.ts`, `.github/workflows/`). The /ship and /steward workflows keep their own never-merge rule; this pre-approval is for merges outside them.
+
+  A production run needs the CLI linked to production and the production project id typed, or `MIGRATE_PROD_CONFIRM` set only once the four conditions hold (or Jason approved that run in chat). Relink the CLI to dev afterwards.
 
 ## Commands
 
