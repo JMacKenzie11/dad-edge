@@ -5,7 +5,7 @@ describe("isPushServiceEndpoint", () => {
   it("accepts the browsers' own push services", () => {
     for (const ok of [
       "https://fcm.googleapis.com/fcm/send/abc123",
-      // What Chrome hands out now (seen 2026-12-11 in Chrome for Testing).
+      // What Chrome hands out now (seen 2026-12-11, Chrome for Testing build 1243).
       "https://jmt17.google.com/fcm/send/abc123",
       "https://updates.push.services.mozilla.com/wpush/v2/abc",
       "https://web.push.apple.com/QF8abc",
@@ -25,6 +25,9 @@ describe("isPushServiceEndpoint", () => {
       "https://evilfcm.googleapis.com/x", // not the exact host
       "https://evil.google.com/fcm/send/x", // only Google's jmtNN push hosts
       "https://jmt.google.com/x",
+      "https://jmt17.google.com/some/other/path", // push path only
+      "https://jmt0.google.com/fcm/send/x", // no leading zero
+      "https://jmt0000000000.google.com/fcm/send/x", // no made-up numbers
       "https://jmt17.google.com.evil.example/x",
       "https://push.apple.com/x", // bare suffix, no subdomain
       "https://notify.windows.com/x",

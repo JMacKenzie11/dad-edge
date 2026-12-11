@@ -12,9 +12,10 @@ const EXACT = new Set([
   "web.push.apple.com", // Safari, iPhone and iPad Home Screen apps
 ]);
 const SUFFIXES = [".push.apple.com", ".notify.windows.com"]; // Apple; Edge on Windows (WNS)
-// Chrome's current push hosts (jmt17.google.com in Chrome 13x). Only this
-// numbered form, not any google.com host.
-const GOOGLE_JMT = /^jmt\d+\.google\.com$/;
+// Chrome's newer push hosts: jmt17.google.com, seen 2026-12-11 from Chrome
+// for Testing build 1243. Only this numbered form, and only the /fcm/send/
+// path these hosts use for push; never any other google.com host or path.
+const GOOGLE_JMT = /^jmt[1-9]\d{0,2}\.google\.com$/;
 
 export function isPushServiceEndpoint(endpoint: unknown): endpoint is string {
   if (typeof endpoint !== "string" || endpoint.length > 1000) return false;
@@ -26,5 +27,6 @@ export function isPushServiceEndpoint(endpoint: unknown): endpoint is string {
   }
   if (u.protocol !== "https:" || u.port || u.username || u.password) return false;
   const host = u.hostname.toLowerCase();
-  return EXACT.has(host) || GOOGLE_JMT.test(host) || SUFFIXES.some((s) => host.endsWith(s) && host.length > s.length);
+  if (GOOGLE_JMT.test(host)) return u.pathname.startsWith("/fcm/send/");
+  return EXACT.has(host) || SUFFIXES.some((s) => host.endsWith(s) && host.length > s.length);
 }
