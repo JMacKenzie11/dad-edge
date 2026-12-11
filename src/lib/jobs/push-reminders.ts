@@ -15,10 +15,13 @@ import type { JobResult } from "@/lib/jobs/utils";
  *
  *   - Sunday: plan next week, unless he already has a mission of his own set
  *     for it (challenge missions fill themselves in, so they don't count).
+ *   - Monday: plan this week, on the same rule, for a man who let Sunday's
+ *     reminder go by.
  *   - Any day: his missions whose last day was yesterday and are still open,
  *     as one grouped notification, while that week can still be changed.
  *
- * Both on a Sunday go out as one notification; never more than one a morning.
+ * Planning and open missions together go out as one notification; never more
+ * than one a morning.
  * A row in push_reminders_sent, written before sending, marks the morning
  * done. A member who hasn't had it is picked up by any run from 8 AM to
  * 11:59 AM his time, so a run that timed out or a missed cron is caught up by
@@ -115,19 +118,22 @@ export async function runPushReminders(
   async function remind({ userId, clock }: { userId: string; clock: ReminderClock }) {
     processed += 1;
     try {
-      let nextWeekPlanned = true;
-      if (clock.isSunday) {
+      // A week counts as planned once it holds one mission of his own.
+      // Challenge missions fill themselves in, so they don't count.
+      const hasOwnMission = async (from: string, to: string): Promise<boolean> => {
         const { count, error } = await svc
           .from("missions")
           .select("id", { count: "exact", head: true })
           .eq("user_id", userId)
           .is("challenge_id", null)
           .neq("status", "abandoned")
-          .gte("target_date", clock.nextMonday)
-          .lte("target_date", clock.nextSunday);
-        if (error) throw new Error(`next week: ${error.message}`);
-        nextWeekPlanned = (count ?? 0) > 0;
-      }
+          .gte("target_date", from)
+          .lte("target_date", to);
+        if (error) throw new Error(`missions ${from}: ${error.message}`);
+        return (count ?? 0) > 0;
+      };
+      const nextWeekPlanned = clock.isSunday ? await hasOwnMission(clock.nextMonday, clock.nextSunday) : true;
+      const thisWeekPlanned = clock.isMonday ? await hasOwnMission(clock.thisMonday, clock.thisSunday) : true;
 
       let openYesterday: { description: string }[] = [];
       if (clock.yesterdayEditable) {
@@ -142,7 +148,7 @@ export async function runPushReminders(
         openYesterday = (data ?? []) as { description: string }[];
       }
 
-      const reminder = morningReminder({ ...clock, nextWeekPlanned, openYesterday });
+      const reminder = morningReminder({ ...clock, nextWeekPlanned, thisWeekPlanned, openYesterday });
       if (!reminder) return;
 
       // Claim the morning before sending: a run that overlaps this one finds
