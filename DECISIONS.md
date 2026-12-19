@@ -355,16 +355,17 @@ Built from the AiMS-HQ write-up of how they made their app installable with noti
 - **Platform admins can't read anyone's devices.** They can read `push_log` (outcomes only, never message text) to see whether sends work.
 - **Endpoints are untrusted input.** The browser hands us a URL and the server calls it, so only the browsers' own push services are accepted, when saving and before every send. The write-up's list was out of date: current Chrome subscribes on `jmt17.google.com`, not `fcm.googleapis.com`, which a browser check against dev caught before release. Google's numbered `jmtNN.google.com` hosts are accepted on their `/fcm/send/` path only; other google.com hosts and paths aren't.
 - **Separate VAPID key pairs for dev and production.** Production's pair is in Vercel (Production and Preview); dev's is in `.env.local`. Neither ever changes once devices use it.
+
 ## A community's own Anthropic key (2026-12-19)
 
 Jason set up a separate Anthropic workspace and key for one community, so its AI usage is billed and capped on its own.
 
 - **Where the key lives:** in Vercel, as `ANTHROPIC_API_KEY_<SLUG>`, not in the database. A key in a table is one permission mistake from being readable; an env var is only on the server. The name comes from the slug, so there's no new table or migration. Renaming a slug means renaming the env var; until then that community quietly goes back to the main key.
-- **Which community a call belongs to:** the member's first-joined active community, the same rule as the week lock, `/missions` and reminders. A man in two communities is billed to the one he joined first.
-- **Which member a call is for:** the member named by `withMemberKey()` if any, else the signed-in member. The coaching-fit check names the mission's owner, so a leader opening a man's page, or the cron, bills the man's community, not the leader's or nobody's. Calls about many members at once (exemplar review, help generation) use the main key.
+- **Which community a call belongs to:** the member's first-joined active membership in an active community, the reminders' rule (`/missions` and the week lock also count inactive communities; a man whose first community was archived bills his next one). Ties on `joined_at` go to the lower community id: platform admins were added to every community in one insert, so their dates tie, and without a tiebreak their calls could switch keys. A man in two communities is billed to the one he joined first.
+- **Which member a call is for:** the member named by `withMemberKey()` if any, else the signed-in member. The coaching-fit check names the mission's owner, so a leader opening a man's page, or the cron, bills the man's community, not the leader's or nobody's. Admin tools that act on many members (every job run from `/admin/jobs`, help regeneration) run under `withMainKey()`, so they bill the main key even when the admin's own community has a key.
 - **Swapped in the provider's fetch, not at call sites:** all 34 calls go through `mainModel()`/`utilityModel()`, and one routed fetch on the provider covers them and any written later. The source guard that every model call goes through model-config still holds.
 - **Fails over to the main key:** if the session or membership lookup throws, the call uses the main key. A lookup problem moves cost; it never stops the coach. A wrong community key isn't masked: those calls fail with Anthropic's error, which is visible.
-- **Cost:** one signed-in-user check per call, and a membership lookup cached for five minutes per member per server instance.
+- **Cost:** one signed-in-user check per request (shared by its model calls), and a membership lookup cached for five minutes per member per server instance.
 
 ## Morning reminder pushes (2026-12-11)
 

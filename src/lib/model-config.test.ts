@@ -67,3 +67,12 @@ describe("model calls use the member's community key", () => {
     expect(keys).toEqual(["iron-key"]);
   });
 });
+
+describe("admin tools", () => {
+  it("help generation uses the main key even when the admin's community has its own", async () => {
+    session.userId = "alice";
+    const { withMainKey } = await import("./model-key");
+    await withMainKey(() => generateText({ model: utilityModel(), prompt: "hi" }));
+    expect(keys).toEqual(["main-key"]);
+  });
+});

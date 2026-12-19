@@ -16,6 +16,7 @@ import { runPushReminders } from "@/lib/jobs/push-reminders";
 import { sampleReminders } from "@/lib/push/reminders";
 import { sendPush } from "@/lib/push/send";
 import { auditLog } from "@/lib/audit";
+import { withMainKey } from "@/lib/model-key";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,8 +28,16 @@ export const maxDuration = 300;
  * On-demand job runner for platform admins. Useful in dev and for manual
  * catch-up runs in prod. Requires the caller to be a signed-in platform admin
  * (session-based, not cron-secret).
+ *
+ * Runs on the main Anthropic key: these jobs act on many members, so the
+ * admin's own community key must not pay for them (a job that judges one
+ * member's work names him with withMemberKey inside).
  */
 export async function POST(req: NextRequest) {
+  return withMainKey(() => runJobAsAdmin(req));
+}
+
+async function runJobAsAdmin(req: NextRequest) {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });

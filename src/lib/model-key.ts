@@ -9,29 +9,44 @@ import { AsyncLocalStorage } from "node:async_hooks";
  * digit turned into _). A call made for a member whose community has one
  * goes out on that key; every other call uses ANTHROPIC_API_KEY.
  *
- * "His community" is the one he joined first among his active ones, the
- * same rule the week lock, missions and reminders use.
+ * "His community" is his first-joined active membership in an active
+ * community (ties on joined_at broken by community id), as the reminders
+ * count it.
  *
  * "For a member" means, in order:
  *   1. the member named by withMemberKey(), for work that runs on his
  *      behalf with nobody signed in (cron jobs) or while someone else is
  *      signed in (a leader viewing him);
  *   2. otherwise the signed-in member of the current request.
- * Anything else (scripts, jobs with no member, a lookup that fails) uses
- * the main key. Failing over to the main key only moves the cost; it
- * never stops the coach.
+ * withMainKey() forces the main key for admin tools that act on many
+ * members. Anything else (scripts, jobs with no member, a lookup that
+ * fails) uses the main key. Failing over to the main key only moves the
+ * cost; it never stops the coach.
  *
  * The key is swapped in the provider's fetch, so none of the call sites
  * change and a new one is covered without remembering to.
  */
 
-const memberContext = new AsyncLocalStorage<{ userId: string }>();
+const memberContext = new AsyncLocalStorage<{ userId: string | null }>();
 
 /** Run fn so the model calls inside it are billed to this member's community key. */
 export function withMemberKey<T>(userId: string, fn: () => T): T {
   return memberContext.run({ userId }, fn);
 }
 
+/**
+ * Run fn on the main key whoever is signed in: admin tools that act on
+ * many members (jobs run from /admin/jobs, help regeneration). A
+ * withMemberKey inside still bills that member.
+ */
+export function withMainKey<T>(fn: () => T): T {
+  return memberContext.run({ userId: null }, fn);
+}
+
+/**
+ * Slugs are lowercase letters, digits and hyphens (the community form
+ * enforces it), so this never maps two slugs to one name.
+ */
 export function communityKeyEnvName(slug: string): string {
   return `ANTHROPIC_API_KEY_${slug.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
 }
@@ -48,6 +63,7 @@ export type KeyRouterDeps = {
 };
 
 const SLUG_TTL_MS = 5 * 60 * 1000;
+const SLUG_CACHE_MAX = 2000;
 
 export function createKeyRouter(deps: KeyRouterDeps) {
   const now = deps.now ?? Date.now;
@@ -57,6 +73,7 @@ export function createKeyRouter(deps: KeyRouterDeps) {
     const hit = slugCache.get(userId);
     if (hit && now() - hit.at < SLUG_TTL_MS) return hit.slug;
     const slug = await deps.communitySlug(userId);
+    if (slugCache.size >= SLUG_CACHE_MAX) slugCache.clear();
     slugCache.set(userId, { slug, at: now() });
     return slug;
   }
@@ -64,7 +81,8 @@ export function createKeyRouter(deps: KeyRouterDeps) {
   /** The community key for this call, or null for the main key. */
   async function keyForCurrentCall(): Promise<string | null> {
     try {
-      const userId = memberContext.getStore()?.userId ?? (await deps.sessionUserId());
+      const store = memberContext.getStore();
+      const userId = store ? store.userId : await deps.sessionUserId();
       if (!userId) return null;
       const slug = await slugFor(userId);
       if (!slug) return null;
@@ -80,7 +98,8 @@ export function createKeyRouter(deps: KeyRouterDeps) {
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const key = await keyForCurrentCall();
     if (!key) return globalThis.fetch(input, init);
-    const headers = new Headers(init?.headers);
+    const headers = new Headers(input instanceof Request ? input.headers : undefined);
+    new Headers(init?.headers).forEach((value, name) => headers.set(name, value));
     headers.set("x-api-key", key);
     return globalThis.fetch(input, { ...init, headers });
   };

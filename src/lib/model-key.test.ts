@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { communityKeyEnvName, createKeyRouter, withMemberKey } from "./model-key";
+import { communityKeyEnvName, createKeyRouter, withMainKey, withMemberKey } from "./model-key";
 
 const env = {
   ANTHROPIC_API_KEY: "main",
@@ -46,6 +46,16 @@ describe("keyForCurrentCall", () => {
     const r = router("bob");
     expect(await withMemberKey("alice", () => r.keyForCurrentCall())).toBe("iron-key");
     expect(await withMemberKey("bob", () => router("alice").keyForCurrentCall())).toBeNull();
+  });
+
+  it("withMainKey uses the main key even for a signed-in member with a community key", async () => {
+    const r = router("alice");
+    expect(await withMainKey(() => r.keyForCurrentCall())).toBeNull();
+  });
+
+  it("a withMemberKey inside withMainKey still bills that member", async () => {
+    const r = router(null);
+    expect(await withMainKey(() => withMemberKey("alice", () => r.keyForCurrentCall()))).toBe("iron-key");
   });
 
   it("keeps the named member across awaits", async () => {
@@ -97,6 +107,23 @@ describe("fetch", () => {
     });
     expect(seen[0].get("x-api-key")).toBe("iron-key");
     expect(seen[0].get("anthropic-version")).toBe("2023-06-01");
+  });
+
+  it("keeps a Request's own headers when called without init", async () => {
+    const seen: Headers[] = [];
+    vi.stubGlobal("fetch", async (_u: unknown, init?: RequestInit) => {
+      seen.push(new Headers(init?.headers));
+      return new Response("{}");
+    });
+    const req = new Request("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": "main", "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: "{}",
+    });
+    await router("alice").fetch(req);
+    expect(seen[0].get("x-api-key")).toBe("iron-key");
+    expect(seen[0].get("anthropic-version")).toBe("2023-06-01");
+    expect(seen[0].get("content-type")).toBe("application/json");
   });
 
   it("leaves the request alone when the main key applies", async () => {
