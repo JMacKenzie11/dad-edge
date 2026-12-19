@@ -370,6 +370,18 @@ export const PROBES: Probe[] = [
     sql: "insert into public.push_reminders_sent (user_id, sent_on) values (:alice, current_date + 1)", expect: "refuse" },
   { id: "PR4", what: "alice can't clear her reminder send record", kind: "write", as: "alice",
     sql: "delete from public.push_reminders_sent where user_id = :alice", expect: "refuse" },
+  { id: "HC1", what: "alice can't read her community's hosting costs", kind: "read", as: "alice",
+    sql: "select count(*) from public.community_hosting_costs where community_id = :commA", control: "select count(*) from public.community_hosting_costs where community_id = :commA", expect: "zero" },
+  { id: "HC2", what: "carol (leader of B) can't read her own community's hosting costs", kind: "read", as: "carol",
+    sql: "select count(*) from public.community_hosting_costs where community_id = :commB", control: "select count(*) from public.community_hosting_costs where community_id = :commB", expect: "zero" },
+  { id: "HC3", what: "erin (platform admin) can't read hosting costs through the API either; the page uses the service role", kind: "read", as: "erin",
+    sql: "select count(*) from public.community_hosting_costs where community_id = :commA", control: "select count(*) from public.community_hosting_costs where community_id = :commA", expect: "zero" },
+  { id: "HC4", what: "alice can't write a hosting cost row", kind: "write", as: "alice",
+    sql: "insert into public.community_hosting_costs (community_id, month, community_members, all_members) values (:commA, date_trunc('month', current_date - 400)::date, 1, 1)", expect: "refuse" },
+  { id: "HC5", what: "erin can't read the database figure through the API", kind: "read", as: "erin",
+    sql: "select count(*) from public.hosting_cost_settings", control: "select count(*) from public.hosting_cost_settings", expect: "zero" },
+  { id: "HC6", what: "erin can't change the database figure through the API", kind: "write", as: "erin",
+    sql: "update public.hosting_cost_settings set database_monthly_cents = 1 where id", expect: "refuse" },
 ];
 
 // ---------------------------------------------------------------------------
@@ -471,6 +483,12 @@ function fixturesSql(ids: Ids): string {
   -- A morning reminder already sent to alice today (once that migration exists).
   if to_regclass('public.push_reminders_sent') is not null then
     execute $c$insert into public.push_reminders_sent (user_id, sent_on) values ('${ids.alice}', current_date)$c$;
+  end if;
+  -- A hosting cost row for alice's community (once that migration exists).
+  if to_regclass('public.community_hosting_costs') is not null then
+    execute $c$insert into public.community_hosting_costs (community_id, month, token_cents, community_members, all_members) values
+      ('${ids.commA}', date_trunc('month', current_date)::date, 123, 3, 9),
+      ('${ids.commB}', date_trunc('month', current_date)::date, 456, 2, 9)$c$;
   end if;
   -- Coaching rows about alice (once the coaching migration exists).
   if to_regclass('public.mission_goal_fit') is not null then
