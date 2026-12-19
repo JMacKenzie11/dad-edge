@@ -6,6 +6,7 @@ import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import { utilityModel, utilityModelIdOrUnset } from "@/lib/model-config";
 import { lintSections } from "@/../scripts/help/voice-lint";
 import { firstCleanDraft, publishedColumns, withHyphens } from "@/lib/help/publish";
+import { withMainKey } from "@/lib/model-key";
 
 /**
  * Shared help-content regeneration primitives. Callers:
@@ -153,11 +154,15 @@ export async function findStaleHelpContentIds(): Promise<string[]> {
  * union so bulk callers can tally successes vs failures without a
  * try/catch dance. Does not touch the DB — caller writes the result.
  */
-export async function generateForRow(row: {
-  route_pattern: string;
-  view_key: string | null;
-  role: string;
-}): Promise<
+export async function generateForRow(row: HelpRowKey): ReturnType<typeof generateForRowOnMainKey> {
+  // Help is about pages, not one member: always the main key, even when an
+  // admin whose community has its own key presses regenerate.
+  return withMainKey(() => generateForRowOnMainKey(row));
+}
+
+type HelpRowKey = { route_pattern: string; view_key: string | null; role: string };
+
+async function generateForRowOnMainKey(row: HelpRowKey): Promise<
   | {
       ok: true;
       title: string;

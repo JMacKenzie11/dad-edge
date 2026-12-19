@@ -3,6 +3,7 @@
 _Snapshot of current app behavior as of 2026-09-01. Reverse-engineered from the codebase at `/Users/jasonmackenzie/Custom Applications/Dad Edge Brave Man OS/`._
 
 _Change log since 2026-08-20 snapshot:_
+- **A community's own Anthropic key (2026-12-19):** a community can have its own Anthropic API key, set in Vercel as `ANTHROPIC_API_KEY_<SLUG>` (the community's slug upper-cased, anything not a letter or digit turned into `_`). Every AI call for a member whose first-joined active community has one (coach, ITC, weekly summary, mission checks) goes out on that key; everyone else, and anything not for one member, stays on `ANTHROPIC_API_KEY`. The coaching-fit check uses the key of the man whose mission it judges, including from the cron and when a leader opens his page. If the lookup fails the call uses the main key. Nothing a member sees changes. `src/lib/model-key.ts`. See DECISIONS.md "A community's own Anthropic key".
 - **Monday planning reminder and sample reminders (2026-12-11):** at 8 AM Monday, a member with notifications on and no mission of his own (not a challenge's) in the week that just started gets "Plan this week." It opens `/missions`; with any of Sunday's missions still open it goes out as one notification that opens last week, where they are. `/admin/jobs` lists the reminder job and a new **Sample reminders (to me)** that sends one of every reminder push, marked "Sample:", to the admin's own devices only.
 - **Morning reminder pushes (2026-12-11):** members with notifications on get at most one reminder push a morning, at 8 AM in their community's time zone (a run that's missed or cut short is caught up by the next, until noon). On Sunday: "Plan next week." unless he already has a mission of his own (not a challenge's) set for next week; tapping it opens next week on `/missions`. Any day: his missions whose last day was yesterday and are still open, in one notification ("\"Call Dad\" was due yesterday. If you did it, mark it complete." or "3 missions from yesterday are still open. Mark the ones you did."), opening that week. On a Sunday with both, one notification covers both. Not sent once yesterday's week is locked. `/missions` now takes a man's time zone from the community he joined first (it used whichever came back first), matching the reminder. New hourly cron `/api/cron/push-reminders`, table `push_reminders_sent` (migration `20261211000002`). See DECISIONS.md "Morning reminder pushes".
 - **Fonts served from the repo (2026-12-11):** Inter (body) and Archivo (headings) are now files in `src/lib/font-files/`, loaded with `next/font/local`, instead of being fetched from Google Fonts during the build (FM-20). Same fonts, weights and look.
@@ -803,6 +804,7 @@ Cron (required in prod)
 
 Coach (required)
 - `ANTHROPIC_API_KEY`
+- `ANTHROPIC_API_KEY_<SLUG>` (optional, one per community that has its own key): calls for that community's members use it instead. See the 2026-12-19 change log entry.
 
 Email (Stage B — live in prod)
 - `RESEND_API_KEY`

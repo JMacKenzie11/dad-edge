@@ -4,6 +4,7 @@ import { generateObject } from "ai";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { utilityModel, utilityModelIdOrUnset } from "@/lib/model-config";
+import { withMemberKey } from "@/lib/model-key";
 import { PILLAR_BY_CODE, type PillarCode } from "@/lib/pillars";
 import type { FitVerdict } from "./signals";
 
@@ -88,6 +89,7 @@ export async function judgeFit(i: FitInput): Promise<FitVerdict | null> {
 
 type Row = {
   id: string;
+  user_id: string;
   description: string;
   quarterly_goal_id: string;
   goal:
@@ -108,7 +110,7 @@ export async function judgeMissingFits(
   if (opts.userIds.length === 0) return { judged: 0, failed: 0, pending: 0 };
   const { data } = await selectAll((lo, hi) => svc
     .from("missions")
-    .select("id, description, quarterly_goal_id, goal:quarterly_goal_id(id, focus_area, desired_end_state, current_state)")
+    .select("id, user_id, description, quarterly_goal_id, goal:quarterly_goal_id(id, focus_area, desired_end_state, current_state)")
     .in("user_id", opts.userIds)
     .not("quarterly_goal_id", "is", null)
     .gte("target_date", opts.from)
@@ -135,7 +137,7 @@ export async function judgeMissingFits(
         desired_end_state: g.desired_end_state,
         current_state: g.current_state,
       };
-      return { input, hash: fitInputHash(input) };
+      return { input, hash: fitInputHash(input), userId: r.user_id };
     })
     .filter((t) => have.get(t.input.missionId) !== t.hash);
 
@@ -149,7 +151,9 @@ export async function judgeMissingFits(
     Array.from({ length: Math.min(workers, batch.length) }, async () => {
       while (next < batch.length) {
         const t = batch[next++];
-        const verdict = await judgeFit(t.input);
+        // Billed to the man whose mission it is, not whoever is signed in
+        // (a leader opening his page) or nobody (the cron).
+        const verdict = await withMemberKey(t.userId, () => judgeFit(t.input));
         if (!verdict) {
           failed += 1;
           continue;

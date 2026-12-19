@@ -1,5 +1,19 @@
-import { anthropic } from "@ai-sdk/anthropic";
+import { createAnthropic } from "@ai-sdk/anthropic";
 import { wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } from "ai";
+import { createKeyRouter } from "./model-key";
+
+/**
+ * One provider for every call. Its fetch puts the member's community key
+ * on the request when his community has its own (model-key.ts); otherwise
+ * the provider's ANTHROPIC_API_KEY stays. The lookups load lazily so
+ * scripts importing this never touch next/headers until a call needs it.
+ */
+const keyRouter = createKeyRouter({
+  env: process.env,
+  sessionUserId: async () => (await import("./model-key-lookups")).signedInUserId(),
+  communitySlug: async (id) => (await import("./model-key-lookups")).firstCommunitySlug(id),
+});
+const anthropic = createAnthropic({ fetch: keyRouter.fetch });
 
 /**
  * Model IDs come from environment variables ONLY. We deliberately do
