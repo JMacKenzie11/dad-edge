@@ -12,6 +12,7 @@ const adminItems: NavItem[] = [
   { href: "/admin/communities", label: "Communities" },
   { href: "/admin/users", label: "Users" },
   { href: "/admin/billing", label: "Billing" },
+  { href: "/admin/costs", label: "Costs" },
   { href: "/admin/disengagement", label: "Disengagement" },
   { href: "/admin/coach-flags", label: "Coach flags" },
   { href: "/admin/courses", label: "Courses" },

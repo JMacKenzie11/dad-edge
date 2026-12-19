@@ -356,6 +356,23 @@ Built from the AiMS-HQ write-up of how they made their app installable with noti
 - **Endpoints are untrusted input.** The browser hands us a URL and the server calls it, so only the browsers' own push services are accepted, when saving and before every send. The write-up's list was out of date: current Chrome subscribes on `jmt17.google.com`, not `fcm.googleapis.com`, which a browser check against dev caught before release. Google's numbered `jmtNN.google.com` hosts are accepted on their `/fcm/send/` path only; other google.com hosts and paths aren't.
 - **Separate VAPID key pairs for dev and production.** Production's pair is in Vercel (Production and Preview); dev's is in `.env.local`. Neither ever changes once devices use it.
 
+## Monthly hosting cost page (2026-12-19)
+
+Jason wants to see what the Dad Edge Brave Man Tribe costs to run each month, now that it has its own Anthropic key.
+
+- **The calculation (Jason, 2026-12-19):** tokens are the community's own key, in full. Hosting is the Vercel bill × share, and the database is $50 × share, where share = the community's men ÷ all men. He first wrote the fraction the other way up (all ÷ Tribe), which would charge more than the whole bill; he confirmed this version.
+- **Who counts:** active memberships in active communities, each man once, with platform admins left out of both counts. Community leaders count. A man in two communities counts in both communities' numbers but only once in the total. This is a membership count, not the key's "first community" rule, because the share is about who's served.
+- **Every community with a key gets a page section,** not just the Tribe: a community appears once `ANTHROPIC_API_KEY_<SLUG>` is set and the job runs.
+- **Tokens are filtered by API key, not workspace.** Jason asked for "the key associated with this community". The job finds that key's id by matching it against the hints in Anthropic's key list, so nobody copies ids. Each month remembers every key id it has used (`token_key_ids`), so rotating the key mid-month still counts the old key's spend for that month.
+- **Stored, not fetched on each page view.** The daily cron writes this month and last month (both providers revise recent days). The page reads only the table, so it loads fast and doesn't depend on either API being up. REFRESH NOW runs the same job.
+- **Finished months are frozen:** their member counts and database figure stay as they were. A new database figure applies from this month on. Costs for last month are still refreshed, since Vercel and Anthropic finalise late, but only if last month was already tracked: the first run starts with the current month instead of inventing a month from before the key existed (the Tribe's November usage went through the main key).
+- **The ranges never run past now:** tokens up to the current hour (Anthropic reports whole hours) and Vercel up to the start of today (it reports whole days). Both calls time out after 30 seconds, because the job shares the daily cron with other jobs.
+- **A database read that fails stops the run** before anything is written, so it can't unfreeze a finished month or overwrite good numbers with nulls.
+- **A failed fetch keeps the last value and shows the error** on that month, so one bad night doesn't blank the page. A month whose source never loaded shows "not available" and no total, rather than counting it as zero.
+- **Cents with fractions.** Anthropic reports cents to six decimals, and a share of a few dollars needs them; values are rounded only for display.
+- **Keys:** `ANTHROPIC_ADMIN_KEY` and `VERCEL_BILLING_TOKEN` are production only. The admin key can manage the whole Anthropic organization, so it's used only for these two reads, through the official SDK. Locally the job has no keys and the page stays empty.
+- **No Supabase API:** Supabase has no billing API, so the database line uses the figure set on the page.
+
 ## A community's own Anthropic key (2026-12-19)
 
 Jason set up a separate Anthropic workspace and key for one community, so its AI usage is billed and capped on its own.

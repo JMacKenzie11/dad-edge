@@ -10,6 +10,7 @@ import { runGoalMidpointCheck } from "@/lib/jobs/goal-midpoint-check";
 import { runHelpContentAutoRegen } from "@/lib/jobs/help-content-auto-regen";
 import { runMissionGoalFit } from "@/lib/jobs/mission-goal-fit";
 import { runCoachingDigest } from "@/lib/jobs/coaching-digest";
+import { runHostingCosts } from "@/lib/jobs/hosting-costs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,6 +34,7 @@ export async function GET(req: NextRequest) {
     runExemplarNovelty(now),
     runGoalMidpointCheck(now),
     runHelpContentAutoRegen(),
+    runHostingCosts(now),
     // The Coaching email checks fit itself before it builds its lists.
     runMissionGoalFit(now).then(async (fit) => [fit, await runCoachingDigest(now)]),
   ]);
