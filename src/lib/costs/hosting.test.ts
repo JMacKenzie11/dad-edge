@@ -8,21 +8,25 @@ describe("months", () => {
   });
 
   it("a past month runs to the first of the next", () => {
-    expect(monthWindow("2026-11-01", new Date("2026-12-19T10:00:00Z"))).toEqual({
-      from: "2026-11-01T00:00:00Z",
-      to: "2026-12-01T00:00:00Z",
-    });
+    const now = new Date("2026-12-19T10:42:00Z");
+    expect(monthWindow("2026-11-01", now, "hour")).toEqual({ from: "2026-11-01T00:00:00Z", to: "2026-12-01T00:00:00Z" });
+    expect(monthWindow("2026-11-01", now, "day")).toEqual({ from: "2026-11-01T00:00:00Z", to: "2026-12-01T00:00:00Z" });
   });
 
-  it("the current month stops at the start of tomorrow, not the end of the month", () => {
-    expect(monthWindow("2026-12-01", new Date("2026-12-19T10:00:00Z"))).toEqual({
-      from: "2026-12-01T00:00:00Z",
-      to: "2026-12-20T00:00:00Z",
-    });
+  it("the current month never asks past now: the hour for tokens, the day for Vercel", () => {
+    const now = new Date("2026-12-19T10:42:00Z");
+    expect(monthWindow("2026-12-01", now, "hour")).toEqual({ from: "2026-12-01T00:00:00Z", to: "2026-12-19T10:00:00Z" });
+    expect(monthWindow("2026-12-01", now, "day")).toEqual({ from: "2026-12-01T00:00:00Z", to: "2026-12-19T00:00:00Z" });
+  });
+
+  it("is empty at the very start of a month", () => {
+    expect(monthWindow("2026-12-01", new Date("2026-12-01T00:30:00Z"), "hour")).toBeNull();
+    expect(monthWindow("2026-12-01", new Date("2026-12-01T06:15:00Z"), "day")).toBeNull();
+    expect(monthWindow("2026-12-01", new Date("2026-12-01T06:15:00Z"), "hour")).toEqual({ from: "2026-12-01T00:00:00Z", to: "2026-12-01T06:00:00Z" });
   });
 
   it("December rolls into January", () => {
-    expect(monthWindow("2026-12-01", new Date("2027-02-01T00:00:00Z")).to).toBe("2027-01-01T00:00:00Z");
+    expect(monthWindow("2026-12-01", new Date("2027-02-01T00:00:00Z"), "day")?.to).toBe("2027-01-01T00:00:00Z");
   });
 });
 

@@ -66,8 +66,10 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
     svc
       .from("community_hosting_costs")
       .select("community_id, month, token_cents, token_by_model, tokens_through, vercel_total_cents, vercel_by_service, database_total_cents, community_members, all_members, errors, refreshed_at, communities:community_id(name)")
+      // The last two years, every community: newest month first, then by community so the order is fixed.
+      .gte("month", monthStart(new Date(Date.UTC(new Date().getUTCFullYear() - 2, new Date().getUTCMonth(), 1))))
       .order("month", { ascending: false })
-      .limit(60),
+      .order("community_id", { ascending: true }),
     svc.from("hosting_cost_settings").select("database_monthly_cents").eq("id", true).maybeSingle(),
   ]);
   const rows = (data ?? []) as Row[];
@@ -87,8 +89,8 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
         <h1 className="font-heading text-2xl">Hosting costs</h1>
         <p className="text-sm text-[color:var(--color-text-muted)]">
           What each community with its own Anthropic key costs to run each month. Tokens are that community&apos;s key in full. Hosting and the
-          database are the whole bill times the community&apos;s share: its men divided by all men, platform admins left out of both. Updated every
-          night.
+          database are the whole bill times the community&apos;s share: its men divided by all men, platform admins left out of both. It updates
+          every night and shows the last two years.
         </p>
       </header>
 
@@ -122,7 +124,7 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
 
       {byCommunity.size === 0 ? (
         <p className="text-sm text-[color:var(--color-text-muted)]">
-          No costs yet. Costs appear for a community once it has its own Anthropic key and the nightly update has run. Tap Refresh now to run it.
+          There are no costs yet. A community shows here once it has its own Anthropic key and the nightly update has run. Tap Refresh now to run it.
         </p>
       ) : null}
 
@@ -157,7 +159,8 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
                     </div>
                   </dl>
                   <p className="text-xs text-[color:var(--color-text-muted)]">
-                    Share: {r.community_members} of {r.all_members} men ({pct}%). Tokens complete up to {when(r.tokens_through)}. Updated {when(r.refreshed_at)}.
+                    The share is {r.community_members} of {r.all_members} men ({pct}%). Token costs are complete up to {when(r.tokens_through)}, and this month
+                    was last updated {when(r.refreshed_at)}.
                   </p>
                   {r.errors.length > 0 ? (
                     <ul className="text-xs text-[color:var(--color-danger)] space-y-0.5">

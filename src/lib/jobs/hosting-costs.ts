@@ -18,6 +18,10 @@ import type { JobResult } from "@/lib/jobs/utils";
  * - Database: the figure on /admin/costs.
  * - Member counts: for a month that's over, the counts already stored stay,
  *   so a man joining in December doesn't change November's share.
+ * - Last month is refreshed only if it was already tracked, so the first
+ *   run doesn't invent a month from before the key existed.
+ * - Every key id a month has used is kept, so rotating the key doesn't drop
+ *   the old key's spend from that month.
  *
  * A source that fails keeps the last value it had and records the error.
  */
@@ -26,8 +30,10 @@ import type { JobResult } from "@/lib/jobs/utils";
 export const VERCEL_TEAM_ID = "team_aAgMm4wgTAEbPzxBmy8NWKvC";
 
 export type CostSources = {
-  /** Cost of one Anthropic key over [from, to), in cents, by model. */
-  tokens(apiKey: string, from: string, to: string): Promise<{ totalCents: number; byModel: Record<string, number>; through: string | null }>;
+  /** The id Anthropic gives this key (matched by its hint). */
+  keyId(apiKey: string): Promise<string>;
+  /** Cost of these Anthropic keys over [from, to), in cents, by model. */
+  tokens(keyIds: string[], from: string, to: string): Promise<{ totalCents: number; byModel: Record<string, number>; through: string | null }>;
   /** The whole Vercel bill over [from, to), in cents, by service. */
   vercel(from: string, to: string): Promise<{ totalCents: number; byService: Record<string, number> }>;
 };
@@ -42,7 +48,8 @@ export function liveSources(env: Env): CostSources {
     const apiKey = env.ANTHROPIC_ADMIN_KEY?.trim();
     if (!apiKey) throw new Error("ANTHROPIC_ADMIN_KEY isn't set");
     // authToken null so a stray ANTHROPIC_AUTH_TOKEN can't take its place.
-    admin ??= new Anthropic({ apiKey, authToken: null });
+    // A short timeout: this runs inside the daily cron with other jobs.
+    admin ??= new Anthropic({ apiKey, authToken: null, timeout: 30_000, maxRetries: 1 });
     return admin;
   }
 
@@ -61,12 +68,13 @@ export function liveSources(env: Env): CostSources {
   }
 
   return {
-    async tokens(apiKey, from, to) {
-      const id = await keyId(apiKey);
+    keyId,
+
+    async tokens(ids, from, to) {
       let page = await adminClient().beta.organization.analytics.cost.list({
         starting_at: from,
         ending_at: to,
-        api_key_ids: [id],
+        api_key_ids: ids,
         group_by: ["model"],
         limit: 1000,
       });
@@ -86,7 +94,7 @@ export function liveSources(env: Env): CostSources {
       url.searchParams.set("teamId", VERCEL_TEAM_ID);
       url.searchParams.set("from", from);
       url.searchParams.set("to", to);
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) });
       if (!res.ok) throw new Error(`Vercel billing ${res.status}: ${(await res.text()).slice(0, 200)}`);
       return parseVercelCharges(await res.text());
     },
@@ -98,6 +106,7 @@ type Existing = {
   month: string;
   token_cents: number | null;
   token_by_model: Record<string, number>;
+  token_key_ids: string[];
   tokens_through: string | null;
   vercel_total_cents: number | null;
   vercel_by_service: Record<string, number>;
@@ -155,42 +164,68 @@ export async function runHostingCosts(
     return { job, ok: false, errors: [errorText(e)] };
   }
 
-  const { data: setting } = await svc.from("hosting_cost_settings").select("database_monthly_cents").eq("id", true).maybeSingle();
-  const databaseCents = (setting as { database_monthly_cents: number } | null)?.database_monthly_cents ?? 5000;
+  // If either read fails, stop: writing without them would unfreeze finished
+  // months and replace good numbers with nulls.
+  const { data: setting, error: sErr } = await svc.from("hosting_cost_settings").select("database_monthly_cents").eq("id", true).maybeSingle();
+  if (sErr || !setting) return { job, ok: false, errors: [`hosting_cost_settings: ${sErr?.message ?? "the settings row is missing"}`] };
+  const databaseCents = (setting as { database_monthly_cents: number }).database_monthly_cents;
 
   const thisMonth = monthStart(now);
   const lastMonth = monthStart(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)));
   const months = [lastMonth, thisMonth];
 
-  const { data: existingRows } = await svc
+  const { data: existingRows, error: eErr } = await svc
     .from("community_hosting_costs")
-    .select("community_id, month, token_cents, token_by_model, tokens_through, vercel_total_cents, vercel_by_service, database_total_cents, community_members, all_members")
+    .select("community_id, month, token_cents, token_by_model, token_key_ids, tokens_through, vercel_total_cents, vercel_by_service, database_total_cents, community_members, all_members")
     .in("community_id", keyed.map((c) => c.id))
     .in("month", months);
+  if (eErr) return { job, ok: false, errors: [`community_hosting_costs: ${eErr.message}`] };
   const existing = new Map(((existingRows ?? []) as Existing[]).map((r) => [`${r.community_id}|${r.month}`, r]));
+
+  // Each community's current key id, once per run.
+  const currentKeyId = new Map<string, string | Error>();
+  for (const c of keyed) {
+    try {
+      currentKeyId.set(c.id, await sources.keyId(c.key));
+    } catch (e) {
+      currentKeyId.set(c.id, e instanceof Error ? e : new Error(String(e)));
+    }
+  }
 
   let processed = 0;
   for (const month of months) {
-    const { from, to } = monthWindow(month, now);
     const isPast = month < thisMonth;
+    // A month that's over only gets refreshed if it was already being
+    // tracked. Otherwise the first run would record last month for a key
+    // that may not have existed then, and freeze today's counts onto it.
+    const tracked = keyed.filter((c) => !isPast || existing.has(`${c.id}|${month}`));
+    if (tracked.length === 0) continue;
+
+    const tokenWindow = monthWindow(month, now, "hour");
+    const vercelWindow = monthWindow(month, now, "day");
 
     // One Vercel bill for everyone; each community's share is applied on the page.
     let vercel: { totalCents: number; byService: Record<string, number> } | null = null;
     let vercelError: string | null = null;
     try {
-      vercel = await sources.vercel(from, to);
+      vercel = vercelWindow ? await sources.vercel(vercelWindow.from, vercelWindow.to) : { totalCents: 0, byService: {} };
     } catch (e) {
       vercelError = `vercel ${month}: ${errorText(e)}`;
       errors.push(vercelError);
     }
 
-    for (const c of keyed) {
+    for (const c of tracked) {
       const prev = existing.get(`${c.id}|${month}`);
       const rowErrors: string[] = vercelError ? [vercelError] : [];
 
+      // Every key this month has used: a rotated key's earlier spend still counts.
+      const current = currentKeyId.get(c.id);
+      const keyIds = [...new Set([...(prev?.token_key_ids ?? []), ...(typeof current === "string" ? [current] : [])])];
+
       let tokens: { totalCents: number; byModel: Record<string, number>; through: string | null } | null = null;
       try {
-        tokens = await sources.tokens(c.key, from, to);
+        if (current instanceof Error) throw current;
+        tokens = tokenWindow ? await sources.tokens(keyIds, tokenWindow.from, tokenWindow.to) : { totalCents: 0, byModel: {}, through: null };
       } catch (e) {
         const msg = `anthropic ${c.slug} ${month}: ${errorText(e)}`;
         rowErrors.push(msg);
@@ -204,6 +239,7 @@ export async function runHostingCosts(
           month,
           token_cents: tokens ? tokens.totalCents : (prev?.token_cents ?? null),
           token_by_model: tokens ? tokens.byModel : (prev?.token_by_model ?? {}),
+          token_key_ids: tokens ? keyIds : (prev?.token_key_ids ?? []),
           tokens_through: tokens ? tokens.through : (prev?.tokens_through ?? null),
           vercel_total_cents: vercel ? vercel.totalCents : (prev?.vercel_total_cents ?? null),
           vercel_by_service: vercel ? vercel.byService : (prev?.vercel_by_service ?? {}),

@@ -27,14 +27,22 @@ function nextMonth(month: string): Date {
 const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
 
 /**
- * The range to ask both cost APIs for: the whole month, or for the month
- * in progress up to the start of tomorrow (UTC). Both treat `to` as exclusive.
+ * The range to ask a cost API for: [from, to), never past now. Anthropic
+ * reports whole hours, so its end is now rounded down to the hour; Vercel
+ * reports whole days, so its end is the start of today (UTC). A month that's
+ * over runs to the first of the next. Null when the range is still empty
+ * (the first hour, or the first day, of a month).
  */
-export function monthWindow(month: string, now: Date): { from: string; to: string } {
+export function monthWindow(month: string, now: Date, unit: "hour" | "day"): { from: string; to: string } | null {
   const start = new Date(`${month}T00:00:00Z`);
   const end = nextMonth(month);
-  const tomorrow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
-  return { from: iso(start), to: iso(end < tomorrow ? end : tomorrow) };
+  const cutoff =
+    unit === "hour"
+      ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), now.getUTCHours()))
+      : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const to = end < cutoff ? end : cutoff;
+  if (to <= start) return null;
+  return { from: iso(start), to: iso(to) };
 }
 
 /**

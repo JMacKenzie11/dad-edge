@@ -45,7 +45,10 @@ describe("liveSources.tokens", () => {
         [{ group: { model: "claude-haiku-5-5" }, cost: { currency: "USD", amount: "12.500000", list_amount: "0", requests: null }, starting_at: "a", ending_at: "b" }],
       ],
     });
-    const got = await liveSources(env).tokens(KEY, "2026-12-01T00:00:00Z", "2026-12-20T00:00:00Z");
+    const src = liveSources(env);
+    const id = await src.keyId(KEY);
+    expect(id).toBe("apikey_tribe");
+    const got = await src.tokens([id], "2026-12-01T00:00:00Z", "2026-12-20T00:00:00Z");
     expect(got).toEqual({ totalCents: 412.5, byModel: { "claude-opus-5-5": 400, "claude-haiku-5-5": 12.5 }, through: "2026-12-19T04:00:00Z" });
 
     const cost = seen.filter((s) => s.url.pathname === "/v1/organizations/analytics/cost");
@@ -64,12 +67,19 @@ describe("liveSources.tokens", () => {
 
   it("refuses when no key in the organization matches", async () => {
     stubApis({ keys: [{ id: "apikey_other", partial_key_hint: "sk-ant-api03-ZZZ...zzzz" }] });
-    await expect(liveSources(env).tokens(KEY, "a", "b")).rejects.toThrow(/isn't in this Anthropic organization/);
+    await expect(liveSources(env).keyId(KEY)).rejects.toThrow(/isn't in this Anthropic organization/);
   });
 
   it("refuses without the admin key", async () => {
     stubApis();
-    await expect(liveSources({}).tokens(KEY, "a", "b")).rejects.toThrow(/ANTHROPIC_ADMIN_KEY/);
+    await expect(liveSources({}).keyId(KEY)).rejects.toThrow(/ANTHROPIC_ADMIN_KEY/);
+  });
+
+  it("asks for every key a month has used, so a rotated key's spend still counts", async () => {
+    stubApis();
+    await liveSources(env).tokens(["apikey_old", "apikey_tribe"], "2026-12-01T00:00:00Z", "2026-12-19T10:00:00Z");
+    const q = seen.find((s) => s.url.pathname === "/v1/organizations/analytics/cost")!.url.searchParams;
+    expect([...q.entries()].filter(([k]) => k.startsWith("api_key_ids")).map(([, v]) => v)).toEqual(["apikey_old", "apikey_tribe"]);
   });
 });
 

@@ -19,7 +19,7 @@ export async function refreshHostingCosts() {
     metadata: { job: "hosting-costs", result: result as unknown as Record<string, unknown> },
   });
   revalidatePath("/admin/costs");
-  const note = result.ok ? "saved=Refreshed" : `error=${encodeURIComponent((result.errors ?? []).join(" · ").slice(0, 400) || "Refresh failed")}`;
+  const note = result.ok ? "saved=Refreshed." : `error=${encodeURIComponent((result.errors ?? []).join(" · ").slice(0, 400) || "The refresh failed.")}`;
   redirect(`/admin/costs?${note}`);
 }
 
@@ -41,7 +41,8 @@ export async function setDatabaseCost(formData: FormData) {
     .update({ database_monthly_cents: cents, updated_at: new Date().toISOString(), updated_by: admin.id })
     .eq("id", true);
   if (error) redirect(`/admin/costs?error=${encodeURIComponent(error.message)}`);
-  await svc.from("community_hosting_costs").update({ database_total_cents: cents }).eq("month", monthStart(new Date()));
+  const { error: monthError } = await svc.from("community_hosting_costs").update({ database_total_cents: cents }).eq("month", monthStart(new Date()));
+  if (monthError) redirect(`/admin/costs?error=${encodeURIComponent(`The figure is saved, but this month didn't update: ${monthError.message}`)}`);
 
   await auditLog({
     actor_user_id: admin.id,
@@ -49,5 +50,5 @@ export async function setDatabaseCost(formData: FormData) {
     metadata: { database_monthly_cents: cents },
   });
   revalidatePath("/admin/costs");
-  redirect("/admin/costs?saved=Database+figure+saved");
+  redirect("/admin/costs?saved=Saved.");
 }
