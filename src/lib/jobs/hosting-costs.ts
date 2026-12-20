@@ -14,6 +14,8 @@ import type { JobResult } from "@/lib/jobs/utils";
  *
  * - Tokens: Anthropic's cost report for that community's key, found by
  *   matching the key to Anthropic's list of keys (ANTHROPIC_ADMIN_KEY).
+ * - The app's tokens: the same report for every key in the organization,
+ *   so the page can show what the whole app cost.
  * - Hosting: Vercel's billing charges for the team (VERCEL_BILLING_TOKEN).
  * - Database: the figure on /admin/costs.
  * - Member counts: for a month that's over, the counts already stored stay,
@@ -32,8 +34,8 @@ export const VERCEL_TEAM_ID = "team_aAgMm4wgTAEbPzxBmy8NWKvC";
 export type CostSources = {
   /** The id Anthropic gives this key (matched by its hint). */
   keyId(apiKey: string): Promise<string>;
-  /** Cost of these Anthropic keys over [from, to), in cents, by model. */
-  tokens(keyIds: string[], from: string, to: string): Promise<{ totalCents: number; byModel: Record<string, number>; through: string | null }>;
+  /** Cost of these Anthropic keys (null: every key) over [from, to), in cents, by model. */
+  tokens(keyIds: string[] | null, from: string, to: string): Promise<{ totalCents: number; byModel: Record<string, number>; through: string | null }>;
   /** The whole Vercel bill over [from, to), in cents, by service. */
   vercel(from: string, to: string): Promise<{ totalCents: number; byService: Record<string, number> }>;
 };
@@ -74,7 +76,7 @@ export function liveSources(env: Env): CostSources {
       let page = await adminClient().beta.organization.analytics.cost.list({
         starting_at: from,
         ending_at: to,
-        api_key_ids: ids,
+        ...(ids ? { api_key_ids: ids } : {}),
         group_by: ["model"],
         limit: 1000,
       });
@@ -107,6 +109,8 @@ type Existing = {
   token_cents: number | null;
   token_by_model: Record<string, number>;
   token_key_ids: string[];
+  app_token_cents: number | null;
+  app_token_by_model: Record<string, number>;
   tokens_through: string | null;
   vercel_total_cents: number | null;
   vercel_by_service: Record<string, number>;
@@ -176,7 +180,7 @@ export async function runHostingCosts(
 
   const { data: existingRows, error: eErr } = await svc
     .from("community_hosting_costs")
-    .select("community_id, month, token_cents, token_by_model, token_key_ids, tokens_through, vercel_total_cents, vercel_by_service, database_total_cents, community_members, all_members")
+    .select("community_id, month, token_cents, token_by_model, token_key_ids, app_token_cents, app_token_by_model, tokens_through, vercel_total_cents, vercel_by_service, database_total_cents, community_members, all_members")
     .in("community_id", keyed.map((c) => c.id))
     .in("month", months);
   if (eErr) return { job, ok: false, errors: [`community_hosting_costs: ${eErr.message}`] };
@@ -214,9 +218,19 @@ export async function runHostingCosts(
       errors.push(vercelError);
     }
 
+    // Every key in the organization, once: what the whole app spent on tokens.
+    let appTokens: { totalCents: number; byModel: Record<string, number> } | null = null;
+    let appTokensError: string | null = null;
+    try {
+      appTokens = tokenWindow ? await sources.tokens(null, tokenWindow.from, tokenWindow.to) : { totalCents: 0, byModel: {} };
+    } catch (e) {
+      appTokensError = `anthropic (all keys) ${month}: ${errorText(e)}`;
+      errors.push(appTokensError);
+    }
+
     for (const c of tracked) {
       const prev = existing.get(`${c.id}|${month}`);
-      const rowErrors: string[] = vercelError ? [vercelError] : [];
+      const rowErrors: string[] = [vercelError, appTokensError].filter((e): e is string => !!e);
 
       // Every key this month has used: a rotated key's earlier spend still counts.
       const current = currentKeyId.get(c.id);
@@ -240,6 +254,8 @@ export async function runHostingCosts(
           token_cents: tokens ? tokens.totalCents : (prev?.token_cents ?? null),
           token_by_model: tokens ? tokens.byModel : (prev?.token_by_model ?? {}),
           token_key_ids: tokens ? keyIds : (prev?.token_key_ids ?? []),
+          app_token_cents: appTokens ? appTokens.totalCents : (prev?.app_token_cents ?? null),
+          app_token_by_model: appTokens ? appTokens.byModel : (prev?.app_token_by_model ?? {}),
           tokens_through: tokens ? tokens.through : (prev?.tokens_through ?? null),
           vercel_total_cents: vercel ? vercel.totalCents : (prev?.vercel_total_cents ?? null),
           vercel_by_service: vercel ? vercel.byService : (prev?.vercel_by_service ?? {}),

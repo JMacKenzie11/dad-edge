@@ -125,3 +125,23 @@ export function communityCosts(r: StoredMonth): {
   const total = tokens == null || hosting == null || database == null ? null : clean(tokens + hosting + database);
   return { share, tokens, hosting, database, total };
 }
+
+/** The whole app for one month: every Anthropic key, the whole Vercel bill and the whole database. */
+export function appCosts(r: { app_token_cents: number | null; vercel_total_cents: number | null; database_total_cents: number | null }): {
+  tokens: number | null;
+  vercel: number | null;
+  database: number | null;
+  total: number | null;
+} {
+  const tokens = r.app_token_cents == null ? null : clean(Number(r.app_token_cents));
+  const vercel = r.vercel_total_cents == null ? null : clean(Number(r.vercel_total_cents));
+  const database = r.database_total_cents == null ? null : clean(Number(r.database_total_cents));
+  const total = tokens == null || vercel == null || database == null ? null : clean(tokens + vercel + database);
+  return { tokens, vercel, database, total };
+}
+
+/** A community's cost as a percent of the app's, or null when either is missing or the app cost nothing. */
+export function percentOf(part: number | null, whole: number | null): number | null {
+  if (part == null || whole == null || whole <= 0) return null;
+  return (part / whole) * 100;
+}

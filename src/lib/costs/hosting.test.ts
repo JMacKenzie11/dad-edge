@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { communityCosts, keyMatchesHint, memberShare, monthStart, monthWindow, parseVercelCharges, sumAnthropicCost } from "./hosting";
+import { appCosts, communityCosts, percentOf, keyMatchesHint, memberShare, monthStart, monthWindow, parseVercelCharges, sumAnthropicCost } from "./hosting";
 
 describe("months", () => {
   it("monthStart is the first of the UTC month", () => {
@@ -109,5 +109,32 @@ describe("communityCosts", () => {
     expect(
       communityCosts({ token_cents: null, vercel_total_cents: 4000, database_total_cents: 5000, community_members: 30, all_members: 120 }),
     ).toEqual({ share: 0.25, tokens: null, hosting: 1000, database: 1250, total: null });
+  });
+});
+
+describe("appCosts", () => {
+  it("the whole app: every Anthropic key, the whole Vercel bill and the whole database", () => {
+    expect(appCosts({ app_token_cents: 9000, vercel_total_cents: 4000, database_total_cents: 5000 })).toEqual({
+      tokens: 9000,
+      vercel: 4000,
+      database: 5000,
+      total: 18000,
+    });
+  });
+
+  it("has no total while a line is missing", () => {
+    expect(appCosts({ app_token_cents: null, vercel_total_cents: 4000, database_total_cents: 5000 }).total).toBeNull();
+  });
+});
+
+describe("percentOf", () => {
+  it("is the community's part of the app's total", () => {
+    expect(percentOf(3484, 18000)).toBeCloseTo(19.36, 2);
+  });
+
+  it("is null when either side is missing or the app cost nothing", () => {
+    expect(percentOf(null, 18000)).toBeNull();
+    expect(percentOf(100, null)).toBeNull();
+    expect(percentOf(0, 0)).toBeNull();
   });
 });
