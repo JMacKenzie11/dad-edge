@@ -19,7 +19,9 @@ export async function refreshHostingCosts() {
     metadata: { job: "hosting-costs", result: result as unknown as Record<string, unknown> },
   });
   revalidatePath("/admin/costs");
-  const note = result.ok ? "saved=Refreshed." : `error=${encodeURIComponent((result.errors ?? []).join(" · ").slice(0, 400) || "The refresh failed.")}`;
+  // The time makes each refresh visibly change the page, even a second tap.
+  const at = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit", timeZone: "America/Chicago", timeZoneName: "short" });
+  const note = result.ok ? `saved=${encodeURIComponent(`Refreshed at ${at}.`)}` : `error=${encodeURIComponent((result.errors ?? []).join(" · ").slice(0, 400) || "The refresh failed.")}`;
   redirect(`/admin/costs?${note}`);
 }
 
