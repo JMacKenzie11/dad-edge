@@ -1,6 +1,7 @@
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import { requirePlatformAdmin } from "@/lib/admin";
 import { appCosts, communityCosts, monthStart, percentOf } from "@/lib/costs/hosting";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { refreshHostingCosts, setDatabaseCost } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -116,17 +117,13 @@ export default async function CostsPage({ searchParams }: { searchParams: Promis
               name="dollars"
               defaultValue={(databaseCents / 100).toFixed(2)}
               inputMode="decimal"
-              className="h-10 w-32 px-3 rounded-md bg-[color:var(--color-bg)] border border-[color:var(--color-border)]"
+              className="h-11 w-32 px-3 rounded-md bg-[color:var(--color-bg)] border border-[color:var(--color-border)]"
             />
           </label>
-          <button type="submit" className="h-10 px-3 rounded-md border border-[color:var(--color-border)] text-xs font-heading tracking-widest">
-            SAVE
-          </button>
+          <SubmitButton label="SAVE" pendingLabel="SAVING…" variant="ghost" />
         </form>
         <form action={refreshHostingCosts}>
-          <button type="submit" className="h-10 px-3 rounded-md border border-[color:var(--color-border)] text-xs font-heading tracking-widest">
-            REFRESH NOW
-          </button>
+          <SubmitButton label="REFRESH NOW" pendingLabel="REFRESHING…" variant="ghost" />
         </form>
       </div>
       <p className="text-xs text-[color:var(--color-text-muted)]">

@@ -173,6 +173,9 @@ function loadColocatedSources(pageDir: string): string[] {
   for (const entry of entries) {
     if (entry === "page.tsx" || entry === "page.ts") continue;
     if (!entry.endsWith(".tsx") && !entry.endsWith(".ts")) continue;
+    // A test beside the page isn't the page: its fixtures and mocks would
+    // otherwise count as controls or change the page's role.
+    if (/\.test\.tsx?$/.test(entry)) continue;
     const full = path.join(pageDir, entry);
     if (fs.statSync(full).isFile()) {
       results.push(full);
