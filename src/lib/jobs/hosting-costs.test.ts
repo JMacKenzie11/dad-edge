@@ -83,6 +83,16 @@ describe("liveSources.tokens", () => {
   });
 });
 
+describe("liveSources.tokens for the whole app", () => {
+  it("asks for every key in the organization when given no key ids", async () => {
+    stubApis();
+    const got = await liveSources(env).tokens(null, "2026-12-01T00:00:00Z", "2026-12-19T10:00:00Z");
+    expect(got.totalCents).toBe(412.5);
+    const q = seen.find((s) => s.url.pathname === "/v1/organizations/analytics/cost")!.url.searchParams;
+    expect([...q.keys()].filter((k) => k.startsWith("api_key_ids"))).toEqual([]);
+  });
+});
+
 describe("liveSources.vercel", () => {
   it("asks for the team's charges over the range with the billing token", async () => {
     stubApis({ vercelBody: `${JSON.stringify({ BilledCost: "20", BillingCurrency: "USD", ServiceName: "Pro Plan" })}\n` });
