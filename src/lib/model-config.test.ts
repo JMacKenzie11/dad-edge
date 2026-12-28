@@ -23,15 +23,18 @@ const reply = {
 };
 
 let keys: (string | null)[] = [];
+let bodies: Record<string, unknown>[] = [];
 
 beforeEach(() => {
   keys = [];
+  bodies = [];
   vi.stubEnv("ANTHROPIC_API_KEY", "main-key");
   vi.stubEnv("ANTHROPIC_API_KEY_IRON_DADS", "iron-key");
   vi.stubEnv("ANTHROPIC_MODEL", "test-model");
   vi.stubEnv("ANTHROPIC_UTILITY_MODEL", "test-utility");
   vi.stubGlobal("fetch", async (_url: unknown, init?: RequestInit) => {
     keys.push(new Headers(init?.headers).get("x-api-key"));
+    if (typeof init?.body === "string") bodies.push(JSON.parse(init.body));
     return new Response(JSON.stringify(reply), { headers: { "content-type": "application/json" } });
   });
 });
@@ -74,5 +77,21 @@ describe("admin tools", () => {
     const { withMainKey } = await import("./model-key");
     await withMainKey(() => generateText({ model: utilityModel(), prompt: "hi" }));
     expect(keys).toEqual(["main-key"]);
+  });
+});
+
+// FM: the coach was down 2026-12-12 to 12-28. Sonnet 5.5 rejects
+// thinking "disabled" with a 400, and every coach reply failed.
+describe("thinking off, in the form each model accepts", () => {
+  it("claude-sonnet-5-5 gets between_tools, its lowest setting", async () => {
+    vi.stubEnv("ANTHROPIC_MODEL", "claude-sonnet-5-5");
+    await generateText({ model: mainModel(), prompt: "hi" });
+    expect(bodies.at(-1)?.thinking).toEqual({ type: "between_tools" });
+  });
+
+  it("claude-sonnet-5 still gets disabled", async () => {
+    vi.stubEnv("ANTHROPIC_UTILITY_MODEL", "claude-sonnet-5");
+    await generateText({ model: utilityModel(), prompt: "hi" });
+    expect(bodies.at(-1)?.thinking).toEqual({ type: "disabled" });
   });
 });

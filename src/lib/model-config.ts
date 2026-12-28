@@ -84,7 +84,17 @@ export const MIN_OUTPUT_TOKEN_BUDGET = 4000;
  * model accessor rather than turning this back on globally, and
  * re-tune its prompts against the thinking model.
  */
-const structuredCallDefaults: LanguageModelMiddleware = {
+/**
+ * "Thinking off" in the form each model accepts. Claude Sonnet 5.5 rejects
+ * the "disabled" setting with a 400 and takes "between_tools" (no upfront
+ * thinking) instead. Sending "disabled" to it took the coach down from
+ * 2026-12-12 to 2026-12-28, when ANTHROPIC_MODEL moved to it (FM-21).
+ */
+export function thinkingOff(modelId: string): { type: "disabled" } | { type: "between_tools" } {
+  return /^claude-sonnet-5-5\b/.test(modelId) ? { type: "between_tools" } : { type: "disabled" };
+}
+
+const structuredCallDefaults = (modelId: string): LanguageModelMiddleware => ({
   transformParams: async ({ params }) => ({
     ...params,
     maxOutputTokens: Math.max(
@@ -95,16 +105,16 @@ const structuredCallDefaults: LanguageModelMiddleware = {
       ...params.providerOptions,
       anthropic: {
         ...params.providerOptions?.anthropic,
-        thinking: { type: "disabled" },
+        thinking: thinkingOff(modelId),
       },
     },
   }),
-};
+});
 
 function withStructuredCallDefaults(model: LanguageModel): LanguageModel {
   return typeof model === "string"
     ? model
-    : wrapLanguageModel({ model, middleware: structuredCallDefaults });
+    : wrapLanguageModel({ model, middleware: structuredCallDefaults(model.modelId) });
 }
 
 function requireEnv(name: string, description: string): string {
