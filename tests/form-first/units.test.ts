@@ -1044,7 +1044,12 @@ describe("model middleware (structured-call defaults)", () => {
   // rubrics and the criteria module, not by the model deliberating.
   it("disables extended thinking and floors the output budget", async () => {
     const src = readFileSync(resolve(__dirname, "../../src/lib/model-config.ts"), "utf8");
-    expect(src).toMatch(/thinking: \{ type: "disabled" \}/);
+    // Thinking off, in the form each model accepts: "disabled", or
+    // "between_tools" for Claude Sonnet 5.5, which rejects "disabled"
+    // (the coach was down 2026-12-12 to 12-28 over that). The request
+    // bodies themselves are checked in src/lib/model-config.test.ts.
+    expect(src).toMatch(/thinking: thinkingOff\(modelId\)/);
+    expect(src).toMatch(/\? \{ type: "between_tools" \} : \{ type: "disabled" \};/);
     expect(src).toMatch(/MIN_OUTPUT_TOKEN_BUDGET/);
     // Both tiers go through it, so a new call site can't opt out by
     // forgetting to.
